@@ -1,8 +1,12 @@
 'use client';
 
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { salvarSimuladorTemplateDoCard } from '@/lib/actions/loteamento-simulador-template';
+import {
+  preverRevisaoTemplateDoCard,
+  salvarSimuladorTemplateDoCard,
+} from '@/lib/actions/loteamento-simulador-template';
 import { gerarSlugCard } from '@/lib/utils/slug';
 import { CampoNumeroBr } from '@/components/simulador/CampoNumeroBr';
 import {
@@ -10,7 +14,6 @@ import {
   PCT_TAXA_GESTAO_PADRAO_UI,
   PRAZO_OBRA_MESES_MINIMO,
   PRAZO_OBRA_MESES_PADRAO,
-  TOAST_TEMPLATE_SALVO,
   VALOR_TAXA_GESTAO_FIXO_PADRAO_UI,
   rowToSimuladorTemplateDraft,
   type LoteamentoSimuladorTemplateDraft,
@@ -23,6 +26,13 @@ import {
   formatarNumeroInput,
   parsearNumeroInput,
 } from '@/lib/simulador/formatar-numero-input';
+import {
+  textoListaRevisaoResumo,
+  textoOfertasAtualizadas,
+  textoPreviaRevisao,
+  type OfertaEmRevisao,
+  type ResumoRecalculoOfertas,
+} from '@/lib/simulador/revisao-oferta';
 
 type Props = {
   cardId: string;
@@ -75,6 +85,12 @@ export function SimuladorTemplateForm({
   const [salvando, setSalvando] = useState(false);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [previa, setPrevia] = useState<{
+    draft: LoteamentoSimuladorTemplateDraft;
+    slug: string;
+    revisao: OfertaEmRevisao[];
+  } | null>(null);
+  const [resumo, setResumo] = useState<ResumoRecalculoOfertas | null>(null);
   const [copiadoMoni, setCopiadoMoni] = useState(false);
 
   useEffect(() => {
@@ -111,38 +127,70 @@ export function SimuladorTemplateForm({
     JSON.stringify(draft) !== rascunhoBase || pageSlug.trim().toLowerCase() !== pageSlugSalvo.trim().toLowerCase();
   const podeSalvar = !salvando && (!jaSalvo || temAlteracoes);
 
+  function aplicarErroSalvar(error: string) {
+    if (/slug/i.test(error)) setSlugError(error);
+    else setErro(error);
+  }
+
+  async function persistirTemplate(snapshot: LoteamentoSimuladorTemplateDraft, slugSnapshot: string) {
+    setSalvando(true);
+    setErro(null);
+    setMensagem(null);
+    const res = await salvarSimuladorTemplateDoCard(cardId, snapshot, slugSnapshot);
+    if (!res.ok) {
+      aplicarErroSalvar(res.error);
+      setPrevia(null);
+      setSalvando(false);
+      return;
+    }
+    marcarSimuladorTemplateSalvo(cardId);
+    setJaSalvo(true);
+    const nextDraft = res.template ? rowToSimuladorTemplateDraft(res.template) : snapshot;
+    setDraft(nextDraft);
+    setRascunhoBase(JSON.stringify(nextDraft));
+    const slugSalvo = String(res.pageSlug ?? '').trim();
+    setPageSlug(slugSalvo);
+    setPageSlugSalvo(slugSalvo);
+    setSlugError(null);
+    setPageAtiva(res.pageAtiva === true);
+    setLinkMoni(res.linkMoni);
+    setPrevia(null);
+    if (res.resumo && (res.resumo.revisao.length > 0 || res.resumo.erros.length > 0)) {
+      setResumo(res.resumo);
+      setMensagem(null);
+    } else {
+      setResumo(null);
+      setMensagem(res.mensagem);
+    }
+    setSalvando(false);
+    router.refresh();
+  }
+
   async function onSalvar() {
-    if (!podeSalvar) return;
+    if (!podeSalvar || salvando) return;
     const snapshot: LoteamentoSimuladorTemplateDraft = { ...draft };
     const slugSnapshot = pageSlug;
     setSalvando(true);
     setErro(null);
     setMensagem(null);
-    startTransition(() => {
-      void (async () => {
-        const res = await salvarSimuladorTemplateDoCard(cardId, snapshot, slugSnapshot);
-        if (!res.ok) {
-          if (/slug/i.test(res.error)) setSlugError(res.error);
-          else setErro(res.error);
-          setSalvando(false);
-          return;
-        }
-        marcarSimuladorTemplateSalvo(cardId);
-        setJaSalvo(true);
-        const nextDraft = res.template ? rowToSimuladorTemplateDraft(res.template) : snapshot;
-        setDraft(nextDraft);
-        setRascunhoBase(JSON.stringify(nextDraft));
-        const slugSalvo = String(res.pageSlug ?? '').trim();
-        setPageSlug(slugSalvo);
-        setPageSlugSalvo(slugSalvo);
-        setSlugError(null);
-        setPageAtiva(res.pageAtiva === true);
-        setLinkMoni(res.linkMoni);
-        setMensagem(TOAST_TEMPLATE_SALVO);
-        setSalvando(false);
-        router.refresh();
-      })();
-    });
+    setResumo(null);
+    const prev = await preverRevisaoTemplateDoCard(cardId, snapshot);
+    if (!prev.ok) {
+      aplicarErroSalvar(prev.error);
+      setSalvando(false);
+      return;
+    }
+    if (prev.revisao.length > 0) {
+      setPrevia({ draft: snapshot, slug: slugSnapshot, revisao: prev.revisao });
+      setSalvando(false);
+      return;
+    }
+    await persistirTemplate(snapshot, slugSnapshot);
+  }
+
+  async function confirmarPrevia() {
+    if (!previa || salvando) return;
+    await persistirTemplate(previa.draft, previa.slug);
   }
 
   async function copiarLinkMoni() {
@@ -156,7 +204,10 @@ export function SimuladorTemplateForm({
     }
   }
 
+  const linhaAtualizadas = resumo ? textoOfertasAtualizadas(resumo.atualizadas) : null;
+
   return (
+    <>
     <form
       className="flex flex-col gap-8"
       onSubmit={(e) => {
@@ -579,6 +630,80 @@ export function SimuladorTemplateForm({
         </button>
       </div>
     </form>
+    {previa ? (
+      <JanelaCentral
+        titulo="Salvar template"
+        tituloId="salvar-template-titulo"
+        onFechar={() => {
+          if (!salvando) setPrevia(null);
+        }}
+      >
+        <p className="text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
+          {textoPreviaRevisao(previa.revisao.length)}
+        </p>
+        <ListaOfertasRevisao itens={previa.revisao} />
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <BotaoJanela
+            tipo="secundario"
+            disabled={salvando}
+            onClick={() => setPrevia(null)}
+          >
+            Cancelar
+          </BotaoJanela>
+          <BotaoJanela tipo="primario" disabled={salvando} onClick={() => void confirmarPrevia()}>
+            {salvando ? 'Salvando…' : 'Salvar e recalcular'}
+          </BotaoJanela>
+        </div>
+      </JanelaCentral>
+    ) : null}
+    {resumo ? (
+      <JanelaCentral
+        titulo="Salvar template"
+        tituloId="resumo-template-titulo"
+        onFechar={() => setResumo(null)}
+      >
+        {linhaAtualizadas ? (
+          <p className="text-sm" style={{ color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' }}>
+            {linhaAtualizadas}
+          </p>
+        ) : null}
+        {resumo.revisao.length > 0 ? (
+          <div className={linhaAtualizadas ? 'mt-4' : undefined}>
+            <p className="text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
+              {textoListaRevisaoResumo(resumo.revisao.length)}
+            </p>
+            <ListaOfertasRevisao
+              itens={resumo.revisao}
+              hrefOferta={(id) => `/loteadores/${cardId}/simulador-template/ofertas/${id}`}
+            />
+          </div>
+        ) : null}
+        {resumo.erros.length > 0 ? (
+          <div className="mt-4">
+            <p className="text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
+              Não foi possível recalcular:
+            </p>
+            <ul className="mt-2 flex flex-col gap-2">
+              {resumo.erros.map((item) => (
+                <li
+                  key={item.nome}
+                  className="text-sm"
+                  style={{ color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' }}
+                >
+                  {item.nome}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <div className="mt-6 flex justify-end">
+          <BotaoJanela tipo="primario" onClick={() => setResumo(null)}>
+            Fechar
+          </BotaoJanela>
+        </div>
+      </JanelaCentral>
+    ) : null}
+    </>
   );
 }
 
@@ -660,5 +785,125 @@ function PremissaFields({
         </label>
       </div>
     </div>
+  );
+}
+
+function JanelaCentral({
+  titulo,
+  tituloId,
+  onFechar,
+  children,
+}: {
+  titulo: string;
+  tituloId: string;
+  onFechar: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[230] flex items-center justify-center p-4"
+      style={{ background: 'color-mix(in srgb, var(--moni-navy-800) 48%, transparent)' }}
+      onClick={onFechar}
+    >
+      <div
+        className="flex max-h-[min(85vh,40rem)] w-full max-w-lg flex-col p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        style={{
+          background: 'var(--moni-surface-0)',
+          color: 'var(--moni-text-primary)',
+          borderRadius: 'var(--moni-radius-lg)',
+          border: 'var(--moni-border-width) solid var(--moni-border-default)',
+          boxShadow: 'var(--moni-shadow-lg)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3
+          id={tituloId}
+          className="text-base font-semibold"
+          style={{ fontFamily: 'var(--moni-font-display)', color: 'var(--moni-text-primary)' }}
+        >
+          {titulo}
+        </h3>
+        <div className="mt-3 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function BotaoJanela({
+  tipo,
+  disabled,
+  onClick,
+  children,
+}: {
+  tipo: 'primario' | 'secundario';
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const primario = tipo === 'primario';
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="min-h-[44px] px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
+      style={{
+        borderRadius: 'var(--moni-radius-md)',
+        fontFamily: 'var(--moni-font-sans)',
+        background: primario ? 'var(--moni-navy-800)' : 'transparent',
+        color: primario ? 'var(--moni-text-inverse)' : 'var(--moni-text-tertiary)',
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ListaOfertasRevisao({
+  itens,
+  hrefOferta,
+}: {
+  itens: OfertaEmRevisao[];
+  hrefOferta?: (id: string) => string;
+}) {
+  return (
+    <ul className="mt-3 flex flex-col gap-2">
+      {itens.map((item) => (
+        <li
+          key={item.id}
+          className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+          style={{
+            borderRadius: 'var(--moni-radius-md)',
+            border: 'var(--moni-border-width) solid var(--moni-border-default)',
+          }}
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-medium" style={{ color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' }}>
+              {item.nome}
+            </p>
+            <p className="mt-1 text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
+              {item.motivo}
+            </p>
+          </div>
+          {hrefOferta ? (
+            <Link
+              href={hrefOferta(item.id)}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center px-3 text-sm font-medium"
+              style={{
+                borderRadius: 'var(--moni-radius-md)',
+                border: 'var(--moni-border-width) solid var(--moni-border-default)',
+                color: 'var(--moni-text-primary)',
+                fontFamily: 'var(--moni-font-sans)',
+              }}
+            >
+              Revisar oferta
+            </Link>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

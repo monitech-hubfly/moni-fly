@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { QuadroPremissasTemplate } from '@/components/simulador/QuadroPremissasTemplate';
+import { lerFotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
+import type { TemplateConfig } from '@/lib/simulador/calcular-oferta';
 
 type Modo = 'dados' | 'simulacoes';
 
@@ -18,6 +21,7 @@ type SimulacaoColuna = {
   valores: Record<string, string>;
   itens: { item: string; valor: string }[];
   fluxo: { mes: string; descricao: string; entrada: string; saidas: string }[];
+  foto: { template: TemplateConfig; titulo: string } | null;
 };
 
 const SEM_CORRETOR = 'Sem corretor — site Moní';
@@ -166,6 +170,7 @@ function montarColuna(row: Record<string, unknown>): SimulacaoColuna {
     },
     itens: lerItens(itensFonte),
     fluxo: lerFluxo(snapshot.fluxo),
+    foto: lerFotoTemplateUsado(snapshot),
   };
 }
 
@@ -186,6 +191,7 @@ export function KanbanCardModalJornadaVcl({
   const [dados, setDados] = useState<DadosCliente | null>(null);
   const [simulacoes, setSimulacoes] = useState<SimulacaoColuna[]>([]);
   const [selecionadaId, setSelecionadaId] = useState<string | null>(null);
+  const [fotoAbertaId, setFotoAbertaId] = useState<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -315,6 +321,7 @@ export function KanbanCardModalJornadaVcl({
   }
 
   const selecionada = simulacoes.find((sim) => sim.id === selecionadaId) ?? null;
+  const fotoAberta = simulacoes.find((sim) => sim.id === fotoAbertaId && sim.foto) ?? null;
   const temDestaque = simulacoes.some((sim, index) =>
     LINHAS.some((linha) => mudou(sim, simulacoes[index + 1], linha.id)),
   );
@@ -390,6 +397,31 @@ export function KanbanCardModalJornadaVcl({
                         {sim.quando}
                       </span>
                     </button>
+                    {sim.foto ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFotoAbertaId((atual) => (atual === sim.id ? null : sim.id))
+                        }
+                        style={{
+                          display: 'block',
+                          width: '100%',
+                          minHeight: 44,
+                          padding: '0 10px 8px',
+                          border: 0,
+                          background: 'transparent',
+                          color: 'var(--moni-navy-800)',
+                          fontFamily: 'var(--moni-font-sans)',
+                          fontSize: 11,
+                          fontWeight: 500,
+                          textAlign: 'left',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Ver template usado
+                      </button>
+                    ) : null}
                   </th>
                 );
               })}
@@ -461,6 +493,10 @@ export function KanbanCardModalJornadaVcl({
           </tbody>
         </table>
       </div>
+
+      {fotoAberta?.foto ? (
+        <QuadroPremissasTemplate template={fotoAberta.foto.template} titulo={fotoAberta.foto.titulo} />
+      ) : null}
 
       {selecionada ? (
         <div

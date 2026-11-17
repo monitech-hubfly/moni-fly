@@ -398,6 +398,9 @@ function Passo1({
 
 function PassoOferta({
   ofertas,
+  todasOfertasEmRevisao,
+  avisoOfertaRevisao,
+  limparAviso,
   state,
   setState,
   onAvancar,
@@ -405,6 +408,9 @@ function PassoOferta({
   salvando,
 }: {
   ofertas: OfertaEmpreendimento[];
+  todasOfertasEmRevisao: boolean;
+  avisoOfertaRevisao: boolean;
+  limparAviso: () => void;
   state: JornadaLocal;
   setState: (s: Partial<JornadaLocal>) => void;
   onAvancar: () => void;
@@ -412,6 +418,7 @@ function PassoOferta({
   salvando: boolean;
 }) {
   function escolher(o: OfertaEmpreendimento) {
+    limparAviso();
     setState({
       ofertaSelecionada: o,
       valorCasa: Math.max(0, Number(o.valor_base_casa) || 0),
@@ -423,9 +430,18 @@ function PassoOferta({
     <div className="jornadaCard">
       <h2 className="jornadaCardTitle">Escolha a oferta</h2>
       <p className="jornadaCardSub">Selecione o modelo e a condição que funcionam melhor para você.</p>
+      {avisoOfertaRevisao ? (
+        <p className="jornadaSimNota">
+          A oferta que você escolheu está sendo atualizada. Escolha outra opção.
+        </p>
+      ) : null}
 
       {ofertas.length === 0 ? (
-        <p className="jornadaEmpty">Nenhuma oferta disponível no momento.</p>
+        <p className="jornadaEmpty">
+          {todasOfertasEmRevisao
+            ? 'Nenhuma oferta disponível no momento. Tente novamente mais tarde.'
+            : 'Nenhuma oferta disponível no momento.'}
+        </p>
       ) : (
         <div className="jornadaOfertasList">
           {ofertas.map((o) => {
@@ -1127,6 +1143,7 @@ export default function JornadaClient({
   const [isPending, startTransition] = useTransition();
   const [erroFluxo, setErroFluxo] = useState<string | null>(null);
   const [erroSimulacao, setErroSimulacao] = useState<string | null>(null);
+  const [avisoOfertaRevisao, setAvisoOfertaRevisao] = useState(false);
   const [resultadoSimulacao, setResultadoSimulacao] = useState<ResultadoCalculo | null>(null);
   const [resultadoKey, setResultadoKey] = useState(0);
   const [valoresConfirmados, setValoresConfirmados] = useState<ValoresConfirmadosOferta | null>(null);
@@ -1152,11 +1169,16 @@ export default function JornadaClient({
       const lote = sessao.lote_codigo
         ? empreendimento.lotes.find((l) => l.codigo === sessao.lote_codigo) ?? null
         : null;
-      const oferta = sessao.empreendimento_id
+      const ofertaLista = sessao.empreendimento_id
         ? empreendimento.ofertas.find((o) => o.id === sessao.empreendimento_id) ??
           empreendimento.ofertas.find((o) => o.imob_empreendimento_id === sessao.empreendimento_id) ??
           null
         : null;
+      const chaveSessao = String(sessao.empreendimento_id ?? '').trim();
+      const ofertaEmRevisao = Boolean(
+        chaveSessao && (empreendimento.ofertas_em_revisao ?? []).includes(chaveSessao),
+      );
+      const oferta = ofertaEmRevisao ? null : ofertaLista;
       const itensIds = sessao.itens_selecionados ?? [];
       const acabamentosArquiteto = itensIds.includes(ID_ACABAMENTOS_ARQUITETO);
       const idsCatalogo = new Set(empreendimento.customizacao_itens.map((i) => i.id));
@@ -1182,7 +1204,9 @@ export default function JornadaClient({
       const preview = oferta ? valorAvistaOferta(oferta) : null;
       const temOferta = Boolean(oferta);
       let etapa = Math.max(ETAPA.dados, Math.round(Number(sessao.etapa_atual) || ETAPA.dados));
-      if (!temOferta && etapa >= ETAPA.terreno) etapa = ETAPA.oferta;
+      if (ofertaEmRevisao) etapa = ETAPA.oferta;
+      else if (!temOferta && etapa >= ETAPA.terreno) etapa = ETAPA.oferta;
+      if (!usuarioMexeuRef.current) setAvisoOfertaRevisao(ofertaEmRevisao);
       setStateRaw((prev) => {
         if (usuarioMexeuRef.current) {
           return {
@@ -1593,6 +1617,9 @@ export default function JornadaClient({
         {state.etapa === ETAPA.oferta && (
           <PassoOferta
             ofertas={empreendimento.ofertas}
+            todasOfertasEmRevisao={empreendimento.todas_ofertas_em_revisao}
+            avisoOfertaRevisao={avisoOfertaRevisao}
+            limparAviso={() => setAvisoOfertaRevisao(false)}
             state={state}
             setState={setState}
             onAvancar={() => handleAvancar(ETAPA.terreno)}

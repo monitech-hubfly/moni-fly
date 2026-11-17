@@ -23,6 +23,7 @@ import {
   simuladorTemplateMarcadoNoCliente,
   subscribeSimuladorCardUi,
 } from '@/lib/simulador/simulador-card-ui-state';
+import { resultadoPrecisaRevisao, textoFaixaRevisaoCard } from '@/lib/simulador/revisao-oferta';
 import { createClient } from '@/lib/supabase/client';
 import {
   IMOB_STATUS_IMOVEL,
@@ -34,6 +35,8 @@ import {
   type ImobCardModeloDraft,
   type ImobMoneyKey,
 } from '@/lib/kanban/imob-simulacoes-card';
+
+type OfertaImobLink = { id: string; nome: string; revisaoMotivo: string | null };
 
 type Prefetch = {
   cardId: string;
@@ -322,7 +325,7 @@ function EmpreendimentoBloco({
   onSalvar: () => Promise<boolean>;
   onExcluir: () => void;
   onUploadOferta: (file: File) => void;
-  ofertasExistentes: { id: string; nome: string }[];
+  ofertasExistentes: OfertaImobLink[];
   excluindoOfertaId: string | null;
   onExcluirOferta: (ofertaId: string) => void;
 }) {
@@ -601,7 +604,8 @@ function EmpreendimentoBloco({
           {ofertasExistentes.length > 0 ? (
             <ul className="flex flex-col gap-1">
               {ofertasExistentes.map((o) => (
-                <li key={o.id} className="flex items-center gap-1">
+                <li key={o.id} id={`oferta-revisao-${o.id}`} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-1">
                   <Link
                     href={`/loteadores/${cardId}/simulador-template/ofertas/${o.id}`}
                     className={btnOutlineCls}
@@ -616,7 +620,7 @@ function EmpreendimentoBloco({
                     disabled={excluindoOfertaId === o.id}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-md px-2 sm:min-h-0"
                     style={{
-                      border: '0.5px solid var(--moni-border-default)',
+                      border: 'var(--moni-border-width) solid var(--moni-border-default)',
                       color: 'var(--moni-text-secondary)',
                     }}
                     aria-label={`Apagar oferta ${o.nome}`}
@@ -627,6 +631,20 @@ function EmpreendimentoBloco({
                       <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     )}
                   </button>
+                  </div>
+                  {o.revisaoMotivo != null ? (
+                    <p
+                      className="moni-tag-atencao px-2 py-1 text-[11px]"
+                      style={{
+                        borderRadius: 'var(--moni-radius-md)',
+                        fontFamily: 'var(--moni-font-sans)',
+                      }}
+                    >
+                      {o.revisaoMotivo
+                        ? `Precisa de revisão: ${o.revisaoMotivo}`
+                        : 'Precisa de revisão'}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -709,7 +727,7 @@ export function KanbanCardModalSimulacoesImob({
   );
   const [erroUploadPrincipal, setErroUploadPrincipal] = useState<string | null>(null);
   const [erroUploadOferta, setErroUploadOferta] = useState<{ id: string; msg: string } | null>(null);
-  const [ofertasPorEmp, setOfertasPorEmp] = useState<Map<string, { id: string; nome: string }[]>>(
+  const [ofertasPorEmp, setOfertasPorEmp] = useState<Map<string, OfertaImobLink[]>>(
     new Map(),
   );
   const [excluindoOfertaId, setExcluindoOfertaId] = useState<string | null>(null);
@@ -727,11 +745,11 @@ export function KanbanCardModalSimulacoesImob({
     if (!mostrarTemplate) return;
     const { data } = await createClient()
       .from('simulacoes_pagamento')
-      .select('id, nome, inputs')
+      .select('id, nome, inputs, resultado')
       .eq('kanban_card_id', cardId)
       .not('nome', 'is', null)
       .limit(200);
-    const map = new Map<string, { id: string; nome: string }[]>();
+    const map = new Map<string, OfertaImobLink[]>();
     for (const row of data ?? []) {
       const inputs =
         row.inputs && typeof row.inputs === 'object' && !Array.isArray(row.inputs)
@@ -742,7 +760,12 @@ export function KanbanCardModalSimulacoesImob({
       const nome = String(row.nome ?? '').trim();
       if (!nome) continue;
       const list = map.get(empId) ?? [];
-      list.push({ id: row.id as string, nome });
+      const revisao = resultadoPrecisaRevisao(row.resultado);
+      list.push({
+        id: row.id as string,
+        nome,
+        revisaoMotivo: revisao.precisa ? revisao.motivo ?? '' : null,
+      });
       map.set(empId, list);
     }
     setOfertasPorEmp(map);
@@ -764,6 +787,15 @@ export function KanbanCardModalSimulacoesImob({
 
   const showrooms = itens.filter((it) => (it.tipo ?? 'empreendimento') === 'showroom');
   const empreendimentos = itens.filter((it) => (it.tipo ?? 'empreendimento') !== 'showroom');
+  let ofertasEmRevisao = 0;
+  let primeiraOfertaRevisaoId: string | null = null;
+  for (const item of empreendimentos) {
+    for (const oferta of ofertasPorEmp.get(item.id) ?? []) {
+      if (oferta.revisaoMotivo == null) continue;
+      ofertasEmRevisao += 1;
+      if (!primeiraOfertaRevisaoId) primeiraOfertaRevisaoId = oferta.id;
+    }
+  }
   const slugJornada = String(modelo.page_slug ?? '').trim();
   const temOfertaCadastrada = Array.from(ofertasPorEmp.values()).some((list) => list.length > 0);
   const podeAcessarJornada = temOfertaCadastrada && Boolean(slugJornada);
@@ -1060,6 +1092,34 @@ export function KanbanCardModalSimulacoesImob({
 
   return (
     <div className="space-y-3">
+      {mostrarTemplate && ofertasEmRevisao > 0 && primeiraOfertaRevisaoId ? (
+        <div
+          className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+          role="status"
+          style={{
+            background: 'var(--moni-status-attention-bg)',
+            color: 'var(--moni-status-attention-text)',
+            border: 'var(--moni-border-width) solid var(--moni-status-attention-border)',
+            borderRadius: 'var(--moni-radius-md)',
+            fontFamily: 'var(--moni-font-sans)',
+          }}
+        >
+          <p className="text-sm">{textoFaixaRevisaoCard(ofertasEmRevisao)}</p>
+          <a
+            href={`#oferta-revisao-${primeiraOfertaRevisaoId}`}
+            className="inline-flex min-h-[44px] items-center underline"
+            style={{ color: 'inherit', fontFamily: 'var(--moni-font-sans)' }}
+            onClick={(e) => {
+              e.preventDefault();
+              document
+                .getElementById(`oferta-revisao-${primeiraOfertaRevisaoId}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+          >
+            Ver ofertas
+          </a>
+        </div>
+      ) : null}
       <div
         className="space-y-2 rounded-lg p-2"
         style={{

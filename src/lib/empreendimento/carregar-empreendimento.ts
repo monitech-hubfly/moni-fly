@@ -5,6 +5,7 @@ import { parsePlanilhaLotesBuffer } from '@/lib/simulador/parse-planilha-lotes';
 import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornada';
 import { calcularOferta } from '@/lib/simulador/calcular-oferta';
 import { valorExibidoNaJornada } from '@/lib/simulador/valor-exibido-jornada';
+import { resultadoPrecisaRevisao } from '@/lib/simulador/revisao-oferta';
 import {
   mapSimulacaoRow,
   mapTemplateRow,
@@ -219,7 +220,12 @@ function jsonValorNumerico(raw: unknown): number | null {
 async function enriquecerOfertasETemplate(
   cardId: string,
   template: TemplateConfigPublico | null,
-): Promise<{ ofertas: OfertaEmpreendimento[]; template: TemplateConfigPublico | null }> {
+): Promise<{
+  ofertas: OfertaEmpreendimento[];
+  template: TemplateConfigPublico | null;
+  ofertasEmRevisao: string[];
+  todasOfertasEmRevisao: boolean;
+}> {
   const admin = tryCreateAdminClient();
   const supabase = (await createClient()) as unknown as ClientLike;
   const client: ClientLike = admin ?? supabase;
@@ -290,6 +296,9 @@ async function enriquecerOfertasETemplate(
   const templateRow = tplRow ? (tplRow as Record<string, unknown>) : null;
 
   const ofertasDaHelenna: OfertaEmpreendimento[] = [];
+  const ofertasEmRevisao: string[] = [];
+  let elegiveis = 0;
+  let emRevisao = 0;
   for (const row of simRows ?? []) {
     const sim = mapSimulacaoRow(row);
     const nome = String(sim.nome ?? '').trim();
@@ -297,6 +306,14 @@ async function enriquecerOfertasETemplate(
     const inp = asRecord(row.inputs);
     const empId = String(sim.empreendimento_id ?? inp.empreendimento_id ?? '').trim();
     if (empId && !imobById.has(empId)) continue;
+    elegiveis += 1;
+    const revisao = resultadoPrecisaRevisao(row.resultado);
+    if (revisao.precisa) {
+      emRevisao += 1;
+      ofertasEmRevisao.push(sim.id);
+      if (empId) ofertasEmRevisao.push(empId);
+      continue;
+    }
     const imob = empId ? imobById.get(empId) : undefined;
     const valorAvista = vteAvistaEspelhoHelenna(sim, templateRow);
     if (valorExibidoNaJornada(valorAvista, sim.valor_lote).semTerreno) {
@@ -367,7 +384,12 @@ async function enriquecerOfertasETemplate(
     }
   }
 
-  return { ofertas: ofertasDaHelenna, template: templateEnriquecido };
+  return {
+    ofertas: ofertasDaHelenna,
+    template: templateEnriquecido,
+    ofertasEmRevisao,
+    todasOfertasEmRevisao: elegiveis > 0 && emRevisao === elegiveis,
+  };
 }
 
 async function carregarCustomizacaoItens(
@@ -422,9 +444,16 @@ export async function carregarEmpreendimento(
   const planilhaPath = raw.planilha_lotes_path != null ? String(raw.planilha_lotes_path) : null;
   const planilhaNome = raw.planilha_lotes_nome != null ? String(raw.planilha_lotes_nome) : 'planilha.xlsx';
   let lotes: LotePublicoEmp[] = [];
-  let enriquecido: { ofertas: OfertaEmpreendimento[]; template: TemplateConfigPublico | null } = {
+  let enriquecido: {
+    ofertas: OfertaEmpreendimento[];
+    template: TemplateConfigPublico | null;
+    ofertasEmRevisao: string[];
+    todasOfertasEmRevisao: boolean;
+  } = {
     ofertas: [],
     template: parseTemplate(raw.template),
+    ofertasEmRevisao: [],
+    todasOfertasEmRevisao: false,
   };
   const customizacaoPromise = carregarCustomizacaoItens(supabase, s);
   try {
@@ -457,6 +486,8 @@ export async function carregarEmpreendimento(
     customizacao_itens: customizacao.itens,
     customizacao_erro: customizacao.erro,
     ofertas: enriquecido.ofertas,
+    ofertas_em_revisao: enriquecido.ofertasEmRevisao,
+    todas_ofertas_em_revisao: enriquecido.todasOfertasEmRevisao,
     lotes,
     lotes_erro: lotes.length === 0 ? ERRO_LOTES_INDISPONIVEIS : null,
   };

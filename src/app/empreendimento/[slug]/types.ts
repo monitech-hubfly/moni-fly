@@ -111,6 +111,10 @@ export type EmpreendimentoPublico = {
   /** Mensagem para o cliente quando a lista de customização não carregou. */
   customizacao_erro: string | null;
   ofertas: OfertaEmpreendimento[];
+  /** Ids da simulação e do bloco IMOB das ofertas marcadas para revisão. */
+  ofertas_em_revisao: string[];
+  /** Todas as ofertas elegíveis do step 2 estão em revisão. */
+  todas_ofertas_em_revisao: boolean;
   lotes: LotePublicoEmp[];
   /** Mensagem para o cliente quando a planilha de lotes não carregou. */
   lotes_erro: string | null;

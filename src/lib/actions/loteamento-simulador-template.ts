@@ -52,6 +52,14 @@ import {
   type OfertaConfig,
 } from '@/lib/simulador/calcular-oferta';
 import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornada';
+import { montarFotoTemplateUsado, type FotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
+import {
+  ehOfertaHelenna,
+  marcarResultadoRevisao,
+  mensagemResumoRecalculo,
+  type OfertaEmRevisao,
+  type ResumoRecalculoOfertas,
+} from '@/lib/simulador/revisao-oferta';
 import { MENSAGEM_TERRENO_OBRIGATORIO_OFERTA } from '@/lib/simulador/valor-exibido-jornada';
 
 type Ok = {
@@ -62,6 +70,7 @@ type Ok = {
   pageSlug: string | null;
   pageAtiva?: boolean;
   mensagem: string;
+  resumo: ResumoRecalculoOfertas | null;
 };
 type Err = { ok: false; error: string };
 type AuthOk = {
@@ -485,6 +494,7 @@ function draftParaRow(
       ),
       prazo_obra_meses: Math.round(prazo),
       prazo_desembolso_sugerido: Math.round(prazo),
+      updated_at: new Date().toISOString(),
       updated_by: ctx.userId,
     },
   };
@@ -639,6 +649,25 @@ export async function salvarSimuladorTemplateDoCard(
   if (!slugSalvo.ok) return slugSalvo;
 
   await revalidateAposMutacaoSimulador(cardId, slugSalvo.slug);
+  let mensagem = TOAST_TEMPLATE_SALVO;
+  let resumo: ResumoRecalculoOfertas | null = null;
+  try {
+    const calculo = await recalcularOfertasHelenna(auth.supabase, cardId, saved, true);
+    if (calculo.falhaListagem || calculo.revisao.length > 0 || calculo.erros.length > 0) {
+      resumo = {
+        atualizadas: calculo.atualizadas,
+        revisao: calculo.revisao,
+        erros: calculo.erros,
+      };
+      mensagem =
+        mensagemResumoRecalculo(calculo.atualizadas, calculo.revisao, calculo.erros) ??
+        'Não foi possível recalcular:\nOfertas do template';
+    }
+  } catch (err) {
+    console.error('[recalcular-ofertas]', err);
+    resumo = { atualizadas: 0, revisao: [], erros: [{ nome: 'Ofertas do template' }] };
+    mensagem = 'Não foi possível recalcular:\nOfertas do template';
+  }
   return {
     ok: true,
     template,
@@ -646,8 +675,58 @@ export async function salvarSimuladorTemplateDoCard(
     linkMoni: slugSalvo.pageAtiva ? linkJornadaPublica(slugSalvo.slug) : null,
     pageSlug: slugSalvo.slug,
     pageAtiva: slugSalvo.pageAtiva,
-    mensagem: TOAST_TEMPLATE_SALVO,
+    mensagem,
+    resumo,
   };
+}
+
+/**
+ * Impacto das premissas ainda não gravadas nas ofertas da Helenna.
+ * Não grava template, oferta nem espelho.
+ */
+export async function preverRevisaoTemplateDoCard(
+  cardId: string,
+  draft: LoteamentoSimuladorTemplateDraft,
+): Promise<{ ok: true; revisao: OfertaEmRevisao[] } | Err> {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth;
+  const card = await carregarCardLoteadores(auth.supabase, cardId);
+  if (!card.ok) return card;
+
+  const slugNorm = normalizarSlugJornadaPublica(slugDesteCard(cardId, card.nomeCondominio));
+  if (!slugNorm.ok) return slugNorm;
+
+  const packed = draftParaRow(draft, {
+    cardId,
+    redeLoteadorId: card.redeLoteadorId,
+    userId: auth.userId,
+    tituloCard: card.titulo,
+  });
+  if (!packed.ok) return packed;
+
+  const { data: existente, error: errExist } = await auth.supabase
+    .from(TABELA)
+    .select('*')
+    .eq('kanban_card_id', cardId)
+    .maybeSingle();
+  if (errExist && errExist.code !== 'PGRST116') return erroBancoSimulador(errExist.message);
+  if (!existente || !(existente as { id?: string }).id) return { ok: true, revisao: [] };
+
+  const templateRow = {
+    ...(existente as Record<string, unknown>),
+    ...packed.row,
+    id: (existente as { id: string }).id,
+  };
+  try {
+    const calculo = await recalcularOfertasHelenna(auth.supabase, cardId, templateRow, false);
+    if (calculo.falhaListagem) {
+      return { ok: false, error: 'Não foi possível calcular o impacto nas ofertas.' };
+    }
+    return { ok: true, revisao: calculo.revisao };
+  } catch (err) {
+    console.error('[prever-revisao-template]', err);
+    return { ok: false, error: 'Não foi possível calcular o impacto nas ofertas.' };
+  }
 }
 
 async function listarSimulacoesDoTemplateId(
@@ -698,38 +777,45 @@ function parseInteiroCampo(raw: string, label: string, opts?: { obrigatorio?: bo
   return { ok: true, valor: Math.round(n) };
 }
 
+type CamposTravaOferta = {
+  valorLote: number;
+  valorCasa: number;
+  valorCustomizacao: number;
+  valorAcoplamento: number;
+  valorJaPago: number;
+  prazoTotalMeses: number | null;
+  parcelaMensalBase: number;
+  renda: number;
+  prazoFinanciamentoAnos: number | null;
+  taxaFinanciamentoAnual: number;
+  entradaConfirmada: number | null;
+  mensalConfirmada: number;
+  parcelaUnicaConfirmada: number | null;
+};
+
 /**
- * Recusa oferta com entrada ou parcela única abaixo do mínimo do motor, com as mesmas entradas da
- * CalculadoraOferta (`parcela_mensal` do draft é a confirmada; a base é a sugerida).
+ * Todas as travas de "Salvar oferta" que a oferta quebra agora.
+ * null = sem template ou prazo de fase 1 inválido (a gravação manual também não trava nesse caso).
  */
-async function validarParcelaUnicaMinimaOferta(
+async function listarMotivosTravaOferta(
   supabase: AuthOk['supabase'],
   cardId: string,
-  v: {
-    valorLote: number;
-    valorCasa: number;
-    valorCustomizacao: number;
-    valorAcoplamento: number;
-    valorJaPago: number;
-    prazoTotalMeses: number | null;
-    parcelaMensalBase: number;
-    renda: number;
-    prazoFinanciamentoAnos: number | null;
-    taxaFinanciamentoAnual: number;
-    entradaConfirmada: number | null;
-    mensalConfirmada: number;
-    parcelaUnicaConfirmada: number | null;
-  },
-): Promise<Err | null> {
+  v: CamposTravaOferta,
+  templateRowInformada?: Record<string, unknown>,
+): Promise<string[] | null> {
+  const motivos: string[] = [];
   if (jaPagoAcimaDoLote(v.valorJaPago, v.valorLote)) {
-    return { ok: false, error: mensagemJaPagoAcimaDoLote() };
+    motivos.push(mensagemJaPagoAcimaDoLote());
   }
-  const { data, error } = await supabase.from(TABELA).select('*').eq('kanban_card_id', cardId).limit(1);
-  const row = !error && Array.isArray(data) ? data[0] : null;
-  if (!row) return null;
+  let row: Record<string, unknown> | null = templateRowInformada ?? null;
+  if (!row) {
+    const { data, error } = await supabase.from(TABELA).select('*').eq('kanban_card_id', cardId).limit(1);
+    row = !error && Array.isArray(data) && data[0] ? (data[0] as Record<string, unknown>) : null;
+  }
+  if (!row) return motivos.length > 0 ? motivos : null;
   const template = montarTemplateParaEngine(mapTemplateRow(row as Record<string, unknown>));
   const prazoFase1 = (v.prazoTotalMeses ?? 0) - Math.max(0, Math.round(template.prazo_obra_meses));
-  if (prazoFase1 < 1) return null;
+  if (prazoFase1 < 1) return motivos.length > 0 ? motivos : null;
 
   const oferta: OfertaConfig = {
     valor_lote: v.valorLote,
@@ -750,23 +836,266 @@ async function validarParcelaUnicaMinimaOferta(
     ...(v.parcelaUnicaConfirmada != null ? { parcela_unica_confirmada: v.parcelaUnicaConfirmada } : {}),
   });
   if (pagamentoAMaiorBloqueia(fluxoConfirmado.valor_pago_a_maior)) {
-    return { ok: false, error: mensagemPagamentoAMaior(fluxoConfirmado.valor_pago_a_maior) };
+    motivos.push(mensagemPagamentoAMaior(fluxoConfirmado.valor_pago_a_maior));
   }
-  if (v.parcelaUnicaConfirmada == null && v.entradaConfirmada == null) return null;
+  if (v.parcelaUnicaConfirmada == null && v.entradaConfirmada == null) {
+    return motivos;
+  }
   const sugerido = calcularOferta(template, oferta);
   const entradaMinima = entradaMinimaOferta(sugerido);
   if (v.entradaConfirmada != null && entradaAbaixoDoMinimo(v.entradaConfirmada, entradaMinima)) {
-    return { ok: false, error: mensagemEntradaMinima(entradaMinima) };
+    motivos.push(mensagemEntradaMinima(entradaMinima));
   }
-  if (v.parcelaUnicaConfirmada == null) return null;
-  const entrada =
-    v.entradaConfirmada != null && v.entradaConfirmada > 0
-      ? v.entradaConfirmada
-      : sugerido.entrada_sugerida;
-  const mensal = v.mensalConfirmada > 0 ? v.mensalConfirmada : sugerido.parcela_mensal_usada;
-  const minimo = calcularParcelaUnicaMinimaConfirmada(template, oferta, entrada, mensal);
-  if (!parcelaUnicaAbaixoDoMinimo(v.parcelaUnicaConfirmada, minimo)) return null;
-  return { ok: false, error: mensagemParcelaUnicaMinima(minimo) };
+  if (v.parcelaUnicaConfirmada != null) {
+    const entrada =
+      v.entradaConfirmada != null && v.entradaConfirmada > 0
+        ? v.entradaConfirmada
+        : sugerido.entrada_sugerida;
+    const mensal = v.mensalConfirmada > 0 ? v.mensalConfirmada : sugerido.parcela_mensal_usada;
+    const minimo = calcularParcelaUnicaMinimaConfirmada(template, oferta, entrada, mensal);
+    if (parcelaUnicaAbaixoDoMinimo(v.parcelaUnicaConfirmada, minimo)) {
+      motivos.push(mensagemParcelaUnicaMinima(minimo));
+    }
+  }
+  return motivos;
+}
+
+/**
+ * Recusa oferta com entrada ou parcela única abaixo do mínimo do motor, com as mesmas entradas da
+ * CalculadoraOferta (`parcela_mensal` do draft é a confirmada; a base é a sugerida).
+ * Na gravação manual devolve a primeira trava. O recálculo do template junta todas.
+ */
+async function validarParcelaUnicaMinimaOferta(
+  supabase: AuthOk['supabase'],
+  cardId: string,
+  v: CamposTravaOferta,
+): Promise<Err | null> {
+  const motivos = await listarMotivosTravaOferta(supabase, cardId, v);
+  if (!motivos || motivos.length === 0) return null;
+  return { ok: false, error: motivos[0] };
+}
+
+function n0Oferta(v: number | null | undefined): number {
+  return v != null && Number.isFinite(v) ? v : 0;
+}
+
+async function fotoTemplateDoCard(
+  supabase: AuthOk['supabase'],
+  cardId: string,
+): Promise<FotoTemplateUsado | null> {
+  const { data, error } = await supabase
+    .from(TABELA)
+    .select('*')
+    .eq('kanban_card_id', cardId)
+    .maybeSingle();
+  if (error || !data) {
+    if (error) console.error('[foto-template]', error.message);
+    return null;
+  }
+  return montarFotoTemplateUsado(data as Record<string, unknown>);
+}
+
+function snapshotOfertaComFoto(
+  snapshot: Record<string, unknown>,
+  foto: FotoTemplateUsado | null,
+): Record<string, unknown> {
+  if (!foto) return snapshot;
+  return { ...snapshot, template_usado: foto };
+}
+
+async function gravarMarcaRevisao(
+  supabase: AuthOk['supabase'],
+  ofertaId: string,
+  cardId: string,
+  resultadoAtual: unknown,
+  motivo: string,
+): Promise<boolean> {
+  const { error } = await supabase
+    .from('simulacoes_pagamento')
+    .update({ resultado: marcarResultadoRevisao(resultadoAtual, motivo) } as never)
+    .eq('id', ofertaId)
+    .eq('kanban_card_id', cardId);
+  if (error) {
+    console.error('[recalcular-ofertas] revisão', ofertaId, error.message);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Recalcula ofertas da Helenna deste template. Cada oferta é independente.
+ * Oferta inválida só ganha a marca de revisão; os valores ficam como estavam.
+ */
+async function recalcularOfertasHelenna(
+  supabase: AuthOk['supabase'],
+  cardId: string,
+  templateRow: Record<string, unknown>,
+  gravar: boolean,
+): Promise<ResumoRecalculoOfertas & { falhaListagem: boolean }> {
+  const vazio = {
+    atualizadas: 0,
+    revisao: [] as OfertaEmRevisao[],
+    erros: [] as { nome: string }[],
+    falhaListagem: false,
+  };
+  const templateId = String(templateRow.id ?? '').trim();
+  if (!templateId) return vazio;
+
+  const { data, error } = await supabase
+    .from('simulacoes_pagamento')
+    .select('*')
+    .eq('template_id', templateId)
+    .not('created_by', 'is', null)
+    .not('nome', 'is', null)
+    .is('cliente_nome', null)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('[recalcular-ofertas] listar', error.message);
+    return {
+      atualizadas: 0,
+      revisao: [],
+      erros: [{ nome: 'Ofertas do template' }],
+      falhaListagem: true,
+    };
+  }
+
+  const linhas = (data ?? []).filter((row) =>
+    ehOfertaHelenna(row as Record<string, unknown>, templateId),
+  );
+  if (linhas.length === 0) return vazio;
+
+  const foto = montarFotoTemplateUsado(templateRow);
+  const template = montarTemplateParaEngine(mapTemplateRow(templateRow));
+  let recalculadas = 0;
+  const revisao: OfertaEmRevisao[] = [];
+  const erros: { nome: string }[] = [];
+
+  for (const raw of linhas) {
+    const row = raw as Record<string, unknown>;
+    const nome = String(row.nome ?? '').trim() || 'Oferta sem nome';
+    try {
+      const sim = mapSimulacaoRow(row);
+      if (n0Oferta(sim.valor_lote) <= 0) {
+        if (gravar) {
+          const gravou = await gravarMarcaRevisao(
+            supabase,
+            sim.id,
+            cardId,
+            row.resultado,
+            MENSAGEM_TERRENO_OBRIGATORIO_OFERTA,
+          );
+          if (!gravou) {
+            erros.push({ nome });
+            continue;
+          }
+        }
+        revisao.push({ id: sim.id, nome, motivo: MENSAGEM_TERRENO_OBRIGATORIO_OFERTA });
+        continue;
+      }
+
+      const taxaColuna = Number(templateRow.taxa_juros_financiamento_anual);
+      const taxa =
+        sim.taxa_financiamento_anual ??
+        (Number.isFinite(taxaColuna) ? taxaColuna : TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO);
+      const motivos = await listarMotivosTravaOferta(supabase, cardId, {
+        valorLote: n0Oferta(sim.valor_lote),
+        valorCasa: n0Oferta(sim.valor_casa),
+        valorCustomizacao: n0Oferta(sim.valor_customizacao),
+        valorAcoplamento: n0Oferta(sim.valor_acoplamento),
+        valorJaPago: n0Oferta(sim.valor_ja_pago),
+        prazoTotalMeses: sim.prazo_meses,
+        parcelaMensalBase: sim.parcela_mensal_sugerida ?? n0Oferta(sim.parcela_mensal),
+        renda: n0Oferta(sim.renda_cliente),
+        prazoFinanciamentoAnos: sim.prazo_financiamento_anos,
+        taxaFinanciamentoAnual: taxa,
+        entradaConfirmada: sim.entrada_confirmada,
+        mensalConfirmada: sim.parcela_mensal_confirmada ?? n0Oferta(sim.parcela_mensal),
+        parcelaUnicaConfirmada: sim.parcela_unica_confirmada,
+      }, templateRow);
+      if (motivos && motivos.length > 0) {
+        const motivo = motivos.join(' ');
+        if (gravar) {
+          const gravou = await gravarMarcaRevisao(supabase, sim.id, cardId, row.resultado, motivo);
+          if (!gravou) {
+            erros.push({ nome });
+            continue;
+          }
+        }
+        revisao.push({ id: sim.id, nome, motivo });
+        continue;
+      }
+
+      if (!gravar) continue;
+
+      const prazoObra = Math.max(0, Math.round(template.prazo_obra_meses));
+      const prazoTotal = sim.prazo_meses ?? 0;
+      const prazoFase1 = prazoTotal - prazoObra;
+      const oferta: OfertaConfig = {
+        valor_lote: n0Oferta(sim.valor_lote),
+        valor_casa: n0Oferta(sim.valor_casa),
+        valor_customizacao: n0Oferta(sim.valor_customizacao),
+        valor_acoplamento: n0Oferta(sim.valor_acoplamento),
+        valor_ja_pago: n0Oferta(sim.valor_ja_pago),
+        prazo_meses: prazoFase1 >= 1 ? prazoFase1 : 1,
+        parcela_mensal: sim.parcela_mensal_sugerida ?? n0Oferta(sim.parcela_mensal),
+        renda_cliente: n0Oferta(sim.renda_cliente),
+        prazo_financiamento_anos: Math.max(0, Math.round(sim.prazo_financiamento_anos ?? 30)),
+        taxa_financiamento_anual: taxa,
+      };
+      const calc = calcularOferta(template, oferta);
+      const inputsAtuais =
+        row.inputs && typeof row.inputs === 'object' && !Array.isArray(row.inputs)
+          ? (row.inputs as Record<string, unknown>)
+          : {};
+      const inputs = {
+        ...inputsAtuais,
+        vte_avista: calc.vte_avista,
+        entrada_sugerida: calc.entrada_sugerida,
+        parcela_mensal_sugerida: calc.parcela_mensal_usada,
+        parcela_unica_sugerida: calc.parcela_unica_sugerida,
+        prazo_total_meses: calc.quantidade_parcelas_total,
+      };
+      const resultado = {
+        vte_avista: calc.vte_avista,
+        entrada_sugerida: calc.entrada_sugerida,
+        parcela_mensal_usada: calc.parcela_mensal_usada,
+        parcela_unica_sugerida: calc.parcela_unica_sugerida,
+        quantidade_parcelas_total: calc.quantidade_parcelas_total,
+        template_usado: foto,
+      };
+      const { error: updErr } = await supabase
+        .from('simulacoes_pagamento')
+        .update({ inputs, resultado } as never)
+        .eq('id', sim.id)
+        .eq('kanban_card_id', cardId)
+        .eq('template_id', templateId);
+      if (updErr) {
+        console.error('[recalcular-ofertas] update', sim.id, updErr.message);
+        erros.push({ nome });
+        continue;
+      }
+
+      const atualizada = mapSimulacaoRow({ ...row, inputs, resultado });
+      const empId = String(atualizada.empreendimento_id ?? '').trim();
+      if (empId) {
+        const vinculo = await vincularOfertaAoEmpreendimentoImob(cardId, empId, {
+          simulacao_pagamento_id: atualizada.id,
+          ...valoresImobDaSimulacao(atualizada),
+        });
+        if (!vinculo.ok) {
+          console.error('[recalcular-ofertas] imob', sim.id, vinculo.error);
+          erros.push({ nome });
+          continue;
+        }
+      }
+      recalculadas += 1;
+    } catch (err) {
+      console.error('[recalcular-ofertas]', nome, err);
+      erros.push({ nome });
+    }
+  }
+
+  return { atualizadas: recalculadas, revisao, erros, falhaListagem: false };
 }
 
 export async function criarSimuladorOfertaDoCard(
@@ -890,13 +1219,17 @@ export async function criarSimuladorOfertaDoCard(
     prazo_total_meses: draft.prazo_total_meses ?? prazoMeses.valor,
   };
 
-  const resultadoSnapshot = {
-    vte_avista: draft.vte_avista ?? null,
-    entrada_sugerida: draft.entrada_sugerida ?? null,
-    parcela_mensal_usada: draft.parcela_mensal_sugerida ?? null,
-    parcela_unica_sugerida: draft.parcela_unica_sugerida ?? null,
-    quantidade_parcelas_total: draft.prazo_total_meses ?? prazoMeses.valor,
-  };
+  const foto = await fotoTemplateDoCard(auth.supabase, cardId);
+  const resultadoSnapshot = snapshotOfertaComFoto(
+    {
+      vte_avista: draft.vte_avista ?? null,
+      entrada_sugerida: draft.entrada_sugerida ?? null,
+      parcela_mensal_usada: draft.parcela_mensal_sugerida ?? null,
+      parcela_unica_sugerida: draft.parcela_unica_sugerida ?? null,
+      quantidade_parcelas_total: draft.prazo_total_meses ?? prazoMeses.valor,
+    },
+    foto,
+  );
 
   const rowCheio: Record<string, unknown> = {
     template_id: tpl.id,
@@ -1214,13 +1547,17 @@ export async function atualizarSimuladorOferta(
     prazo_total_meses: draft.prazo_total_meses ?? prazoMeses.valor,
   };
 
-  const resultadoSnapshot = {
-    vte_avista: draft.vte_avista ?? null,
-    entrada_sugerida: draft.entrada_sugerida ?? null,
-    parcela_mensal_usada: draft.parcela_mensal_sugerida ?? null,
-    parcela_unica_sugerida: draft.parcela_unica_sugerida ?? null,
-    quantidade_parcelas_total: draft.prazo_total_meses ?? prazoMeses.valor,
-  };
+  const foto = await fotoTemplateDoCard(supabase, cid);
+  const resultadoSnapshot = snapshotOfertaComFoto(
+    {
+      vte_avista: draft.vte_avista ?? null,
+      entrada_sugerida: draft.entrada_sugerida ?? null,
+      parcela_mensal_usada: draft.parcela_mensal_sugerida ?? null,
+      parcela_unica_sugerida: draft.parcela_unica_sugerida ?? null,
+      quantidade_parcelas_total: draft.prazo_total_meses ?? prazoMeses.valor,
+    },
+    foto,
+  );
 
   // Mesma estrutura do criarSimuladorOfertaDoCard: colunas mais antigas no topo,
   // dados extras apenas em `inputs` para compatibilidade com bancos sem migrations.

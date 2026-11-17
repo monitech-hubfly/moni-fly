@@ -16,7 +16,13 @@ function textoEntradaMinima(entrada: TemplateConfig['entrada_minima_loteadora'])
   return formatarMoeda(entrada.valor);
 }
 
-export function QuadroPremissasTemplate({ template }: { template: TemplateConfig }) {
+export function QuadroPremissasTemplate({
+  template,
+  titulo = 'Premissas do template',
+}: {
+  template: TemplateConfig;
+  titulo?: string;
+}) {
   const linhas: Array<{ label: string; valor: string }> = [
     { label: 'ITBI', valor: pctLabel(template.percentual_itbi) },
     { label: 'Impostos para incorporação em nuvem', valor: pctLabel(template.percentual_impostos) },
@@ -82,7 +88,7 @@ export function QuadroPremissasTemplate({ template }: { template: TemplateConfig
         className="text-xs font-medium"
         style={{ color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' }}
       >
-        Premissas do template
+        {titulo}
       </h3>
       <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
         {linhas.map((l) => (
