@@ -213,7 +213,11 @@ function jsonValorNumerico(raw: unknown): number | null {
 }
 
 /**
- * Passo 2 da jornada = ofertas nomeadas da Helenna (`simulacoes_pagamento`).
+ * Passo 2 da jornada = ofertas nomeadas da Helenna (`simulacoes_pagamento`)
+ * ligadas a um empreendimento do card. O vínculo é inputs.empreendimento_id,
+ * o mesmo do accordion Modelo e Simulações IMOB, e o id precisa existir em
+ * imob_card_empreendimentos do card com tipo diferente de showroom.
+ * Oferta sem esse vínculo fica de fora, em revisão ou não.
  * Nunca lista o snapshot IMOB (`valor_avista` 1.465.200).
  * Oferta cujo bloco IMOB foi removido do card também fica de fora.
  */
@@ -304,8 +308,8 @@ async function enriquecerOfertasETemplate(
     const nome = String(sim.nome ?? '').trim();
     if (!sim.id || !nome) continue;
     const inp = asRecord(row.inputs);
-    const empId = String(sim.empreendimento_id ?? inp.empreendimento_id ?? '').trim();
-    if (empId && !imobById.has(empId)) continue;
+    const empId = String(inp.empreendimento_id ?? '').trim();
+    if (!empId || !imobById.has(empId)) continue;
     elegiveis += 1;
     const revisao = resultadoPrecisaRevisao(row.resultado);
     if (revisao.precisa) {

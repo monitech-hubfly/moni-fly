@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protótipo — Personalizar pagamento com recursos próprios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#F2EEE6; --surface:#FFFFFF; --surface-2:#F8F5EF; --border:#DCD4C4;
+  --text:#0C2633; --text-2:#5E6E76; --gold:#B8955A; --gold-soft:#EFE4CC;
+  --hero:#0C2633; --on-hero:#F2EEE6; --ok:#2F6A50; --alert:#9A3A3A; --alert-soft:#F6E3E1;
+  --track:#E3DCCD;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#0F1B21; --surface:#15252D; --surface-2:#1B2F38; --border:#2C434E;
+    --text:#ECE6DA; --text-2:#9FB0B7; --gold:#D3B67E; --gold-soft:#2E2A1E;
+    --hero:#0A161C; --on-hero:#ECE6DA; --ok:#7CC3A0; --alert:#E79A93; --alert-soft:#3A2224;
+    --track:#2C434E;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0F1B21; --surface:#15252D; --surface-2:#1B2F38; --border:#2C434E;
+  --text:#ECE6DA; --text-2:#9FB0B7; --gold:#D3B67E; --gold-soft:#2E2A1E;
+  --hero:#0A161C; --on-hero:#ECE6DA; --ok:#7CC3A0; --alert:#E79A93; --alert-soft:#3A2224;
+  --track:#2C434E;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 64px}
+h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:2.1rem;line-height:1.1;margin:0 0 6px}
+h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:1.45rem;margin:0 0 4px}
+.lede{color:var(--text-2);margin:0 0 22px;max-width:62ch}
+.card{background:var(--surface);border:0.5px solid var(--border);border-radius:10px;padding:20px;margin-bottom:16px}
+.muted{color:var(--text-2);font-size:.88rem}
+details.cenario summary{cursor:pointer;font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--text-2)}
+input[type=text]{font:inherit;color:var(--text);background:var(--surface-2);border:0.5px solid var(--border);border-radius:6px;padding:8px 10px;width:100%}
+input[type=text]:focus-visible,button:focus-visible,input[type=range]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.hero{background:var(--hero);color:var(--on-hero);border-radius:10px 10px 0 0;padding:18px 20px;text-align:center}
+.hero .k{font-size:.85rem;color:var(--gold)}
+.hero .v{font-family:"Cormorant Garamond",Georgia,serif;font-size:2rem;font-weight:600}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:0.5px solid var(--border);border-top:0;border-radius:0 0 10px 10px;background:var(--surface);margin-bottom:16px}
+.metrics div{padding:12px 14px;text-align:center}
+.metrics .k{font-size:.8rem;color:var(--text-2)}
+.metrics .v{font-weight:600}
+.seg{display:inline-flex;border:0.5px solid var(--border);border-radius:8px;overflow:hidden;margin:6px 0 4px}
+.seg button{font:inherit;border:0;background:var(--surface-2);color:var(--text);padding:8px 14px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--hero);color:var(--on-hero)}
+.regua{padding:14px 0;border-top:0.5px solid var(--border)}
+.regua:first-of-type{border-top:0}
+.regua .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.regua .nome{font-weight:600}
+.regua .valor{width:150px;text-align:right}
+.regua input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--gold)}
+.regua .lim{display:flex;justify-content:space-between;font-size:.8rem;color:var(--text-2)}
+.nota{font-size:.82rem;color:var(--gold);margin-top:4px;min-height:1em}
+.check{padding:10px 14px;border-radius:8px;font-size:.9rem;margin-top:10px}
+.check.ok{background:var(--gold-soft);color:var(--text)}
+.check.bad{background:var(--alert-soft);color:var(--alert)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:8px 10px;border-bottom:0.5px solid var(--border);text-align:right;white-space:nowrap}
+th{font-weight:500;color:var(--text-2)}
+td:first-child,th:first-child{text-align:left}
+td.fase{text-align:left;color:var(--text-2)}
+tr.tot td{font-weight:600;border-bottom:0}
+table:not(.interno) .int{display:none}
+.toggle{font:inherit;background:none;border:0.5px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);cursor:pointer;margin:8px 0}
+ul.regras{margin:6px 0 0;padding-left:18px;color:var(--text-2);font-size:.9rem}
+ul.regras li{margin:4px 0}
+button.reset{font:inherit;background:none;border:0;color:var(--gold);cursor:pointer;padding:0;text-decoration:underline}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Personalizar pagamento</h1>
+  <p class="lede">Protótipo da Entrega 2, no modo recursos próprios. Mexa nas réguas e veja como as outras se acomodam. Versão 2: caixa dividido proporcionalmente ao custo de cada mês e réguas que se acomodam entre si.</p>
+
+  <details class="card cenario">
+    <summary>Cenário de teste</summary>
+    <p class="muted">Template: plataforma 8% (10% na entrada), gestão 7%, lucro Moní 10%, comissão 6%, impostos de recursos próprios 15% sobre a obra, entrada mínima 10% do lote, obra de 7 meses, sem ITBI.</p>
+    <div class="grid">
+      <label class="f">Valor do lote<input type="text" id="c-L" inputmode="numeric"></label>
+      <label class="f">Valor já pago<input type="text" id="c-J" inputmode="numeric"></label>
+      <label class="f">Obra (casa + acoplamento + customização)<input type="text" id="c-O" inputmode="numeric"></label>
+      <label class="f">Parcela mensal desejada<input type="text" id="c-Md" inputmode="numeric"></label>
+      <label class="f">Prazo de entrega (meses)<input type="text" id="c-prazo" inputmode="numeric"></label>
+    </div>
+    <p class="muted" style="margin-top:12px"><button class="reset" id="reset">Voltar ao cenário inicial</button></p>
+  </details>
+
+  <div class="hero"><div class="k">Valor total</div><div class="v" id="h-vte">—</div></div>
+  <div class="metrics">
+    <div><div class="k">Entrada</div><div class="v" id="m-E">—</div></div>
+    <div><div class="k">Mensal na Fase 1</div><div class="v" id="m-M1">—</div></div>
+    <div><div class="k">Parcela única</div><div class="v" id="m-U">—</div></div>
+    <div><div class="k">Mensal na Fase 2</div><div class="v" id="m-F2">—</div></div>
+  </div>
+
+  <section class="card">
+    <h2>Ajuste as parcelas</h2>
+    <p class="muted" style="margin:0 0 6px">Parcelas da obra</p>
+    <div class="seg" role="group" aria-label="Parcelas da obra">
+      <button id="modo-acomp" aria-pressed="true">Acompanhar a obra</button>
+      <button id="modo-fixa" aria-pressed="false">Parcela fixa</button>
+    </div>
+    <p class="muted" id="modo-txt"></p>
+    <div id="reguas"></div>
+    <div id="check" class="check ok"></div>
+  </section>
+
+  <section class="card">
+    <h2>Fluxo mês a mês</h2>
+    <button class="toggle" id="tg">Mostrar colunas internas</button>
+    <div class="tw"><table id="tb"><thead><tr>
+      <th>Mês</th><th class="int">Etapa</th><th>Entradas do cliente</th><th class="int">Loteadora</th><th class="int">Custo do mês</th><th class="int">Caixa do cliente</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Como as réguas se acomodam</h2>
+    <ul class="regras">
+      <li>Nenhuma régua desce abaixo do mínimo: entrada mínima, quitação do lote, e a mensal da faixa do lote (7, 10 ou 15 mil), que vale para a Fase 1 e para a parcela fixa da obra.</li>
+      <li>O máximo de cada régua é o ponto em que o cliente pagaria tudo o que é possível por ela, com as outras no mínimo.</li>
+      <li>Quando uma régua sobe, as outras se acomodam nesta ordem: obra (em “Parcela fixa”, primeiro o acerto final e depois a parcela fixa), parcela única, mensal da Fase 1, entrada.</li>
+      <li>Quando uma régua desce, a diferença vai para a obra: as parcelas da obra sobem, ou o acerto final sobe.</li>
+      <li>Em “Acompanhar a obra”, o caixa dá o mesmo desconto percentual em todos os meses da obra, e nenhum mês fica abaixo da mensal da Fase 1.</li>
+      <li>Em “Parcela fixa”, a régua começa na média da obra; se faltar caixa em algum mês, a parcela única sobe sozinha.</li>
+      <li>A régua que o cliente está mexendo nunca é alterada pelas outras.</li>
+      <li>As réguas andam de R$ 1.000 em R$ 1.000; o campo ao lado aceita qualquer valor. No produto, a simulação só é gravada ao clicar em “Atualizar simulação”.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function(){
+  const W=[0.0221,0.113,0.2233,0.2734,0.1424,0.1818,0.044];
+  const T={plat:0.08,platEnt:0.10,gest:0.07,lucro:0.10,com:0.06,impRP:0.15,entMin:0.10,N:7};
+  const INI={L:180000,J:100000,O:1200000,Md:7000,prazo:12};
+  let c={...INI};
+  let s=null;
+  let notas={};
+
+  const fmt=v=>'R$\u00a0'+Math.round(v).toLocaleString('pt-BR');
+  const num=v=>Math.round(v).toLocaleString('pt-BR');
+  const parse=t=>{const n=Number(String(t).replace(/[^\d]/g,''));return isFinite(n)?n:0};
+  const faixa=()=>c.L<300000?7000:(c.L<800000?10000:15000);
+
+  function preco(){
+    const P=T.plat*c.O,G=T.gest*c.O,Lu=T.lucro*(c.L+c.O);
+    const VTPb=c.L+c.O+P+G+Lu,C=T.com*VTPb,I=T.impRP*c.O,Pe=T.platEnt*P;
+    const J=Math.min(c.J,c.L);
+    return {P,G,Lu,C,I,Pe,J,VTE:VTPb+C+I,Emin:Math.max(0,T.entMin*c.L-J)+C+Pe};
+  }
+  function custos(p){
+    const N=T.N,LI=p.Lu+p.I,pr=(p.P-p.Pe)/3;
+    return W.map((w,i)=>c.O*w+p.G/N+(i<3?pr:0)+(i===0?0.2*LI:0.8*LI/(N-1)));
+  }
+  function antesObra(p,E,M1,U){
+    const F=c.prazo-T.N;let S=c.L-p.J,K=0,Q=0;const rows=[];
+    if(p.J>0)rows.push({mes:'Já pago',et:'Antes do contrato',ent:p.J,lot:p.J,cus:0,cx:0});
+    const a=Math.max(0,E-p.C-p.Pe),l0=Math.min(a,S);S-=l0;K+=a-l0;
+    rows.push({mes:'0',et:'Entrada',ent:E,lot:l0,cus:p.C+p.Pe,cx:K});
+    for(let m=1;m<=F;m++){
+      const l=Math.min(M1,S);S-=l;K+=M1-l;let ent=M1,lt=l;
+      if(m===F){Q=S;const lu=Math.min(U,S);S-=lu;K+=U-lu;ent+=U;lt+=lu;}
+      rows.push({mes:String(m),et:m===F?'Fase 1 + única':'Fase 1',ent,lot:lt,cus:0,cx:K});
+    }
+    return {rows,K,Q};
+  }
+  function simular(st){
+    const p=preco(),cs=custos(p),N=T.N,F=c.prazo-T.N;
+    const b=antesObra(p,st.E,st.M1,0);
+    let U=Math.max(st.U,b.Q),X=st.X,Umin=b.Q;
+    if(st.modo==='fixa'){
+      if(st.ancora==='X'){
+        let K=b.K,mn=Infinity;for(let k=0;k<N-1;k++){K+=X-cs[k];mn=Math.min(mn,K);}
+        Umin=b.Q+Math.max(0,-mn);U=Math.max(U,Umin);
+      }else{
+        const K0=antesObra(p,st.E,st.M1,U).K;let acum=0,req=0;
+        for(let k=0;k<N-1;k++){acum+=cs[k];req=Math.max(req,(acum-K0)/(k+1));}
+        X=Math.max(X,req);
+      }
+    }
+    const pre=antesObra(p,st.E,st.M1,U);let K=pre.K;const rows=pre.rows;const pays=[];
+    for(let k=0;k<N;k++){
+      let pay;
+      if(k<N-1){
+        if(st.modo==='fixa')pay=X;
+        else{const resto=cs.slice(k).reduce((a,b)=>a+b,0);pay=Math.max(st.M1,cs[k]-K*cs[k]/resto);}
+      }else pay=cs[k]-K;
+      K+=pay-cs[k];pays.push(pay);
+      rows.push({mes:String(F+1+k),et:'Obra '+(k+1)+(k===N-1?' (acerto)':''),ent:pay,lot:0,cus:cs[k],cx:K});
+    }
+    const last=pays[N-1];const total=rows.reduce((t,r)=>t+r.ent,0);
+    return {p,rows,pays,Umin,U,X,Q:b.Q,over:Math.max(0,-last),last,total};
+  }
+
+  const ok=st=>simular(st).over<=1;
+  const campos=()=>s.modo==='fixa'?['E','M1','U','X']:['E','M1','U'];
+  const ordemAcomoda=()=>s.modo==='fixa'?['X','U','M1','E']:['U','M1','E'];
+  function minFor(f,st){
+    if(f==='E')return preco().Emin;
+    if(f==='M1'||f==='X')return faixa();
+    return st.modo==='fixa'&&st.ancora==='X'?simular(st).Umin:simular(st).Q;
+  }
+  // maior valor de g, entre lo e hi, que não faz o cliente pagar a mais
+  function maiorViavel(st,g,lo,hi){
+    if(!ok({...st,[g]:lo}))return lo;
+    if(ok({...st,[g]:hi}))return hi;
+    let a=lo,b=hi;for(let i=0;i<50;i++){const m=(a+b)/2;if(ok({...st,[g]:m}))a=m;else b=m;}
+    return a;
+  }
+  // máximo de f: as outras réguas descem até o mínimo para acomodar
+  function maxFor(f,st){
+    const t={...st};
+    if(t.modo==='fixa')t.ancora=f==='X'?'X':'U';
+    for(const g of ['E','M1','X']){if(g!==f&&campos().includes(g))t[g]=minFor(g,t);}
+    if(f!=='U')t.U=0;
+    const lo=minFor(f,t);
+    return Math.max(lo,maiorViavel(t,f,lo,preco().VTE));
+  }
+  function fixarEfetivos(){const r=simular(s);s.U=r.U;if(s.modo==='fixa')s.X=r.X;}
+  function acomodar(mudou){
+    notas={};
+    const antes={...s};
+    if(s.modo==='fixa'&&mudou)s.ancora=mudou==='X'?'X':'U';
+    for(const g of ordemAcomoda()){
+      if(g===mudou)continue;
+      if(ok(s))break;
+      const mn=minFor(g,s);
+      s[g]=maiorViavel(s,g,mn,s[g]);
+    }
+    for(const f of campos()){
+      if(f===mudou)continue;
+      s[f]=Math.max(s[f],minFor(f,s));
+    }
+    fixarEfetivos();
+    for(const g of campos()){
+      if(g===mudou)continue;
+      if(s[g]<antes[g]-0.5)notas[g]='Desceu para acomodar a mudança.';
+      else if(s[g]>antes[g]+0.5)notas[g]=g==='U'?'Subiu automaticamente para cobrir a obra.':(g==='X'?'Subiu para cobrir a obra.':'Subiu para respeitar o mínimo.');
+    }
+  }
+  function mudar(f,v){
+    if(s.modo==='fixa')s.ancora=f==='X'?'X':'U';
+    const mn=minFor(f,s),mx=maxFor(f,s);
+    s[f]=Math.min(Math.max(v,mn),Math.max(mn,mx));
+    acomodar(f);
+  }
+
+  function iniciar(){
+    const p=preco();const m1=Math.max(c.Md,faixa());const q=antesObra(p,p.Emin,m1,0).Q;
+    s={E:p.Emin,M1:m1,U:q,modo:'acompanhar',X:faixa(),ancora:'X'};notas={};
+    document.getElementById('modo-acomp').setAttribute('aria-pressed','true');
+    document.getElementById('modo-fixa').setAttribute('aria-pressed','false');
+    montarReguas();atualizar();
+  }
+
+  const ROT={E:['Entrada','Começa na entrada mínima'],M1:['Mensal na Fase 1','Paga o lote e, depois de quitado, forma caixa'],U:['Parcela única','Quita o lote; o que passar vira caixa'],X:['Parcela fixa da obra','A última parcela faz o acerto final']};
+  function montarReguas(){
+    const box=document.getElementById('reguas');box.innerHTML='';
+    for(const f of campos()){
+      const d=document.createElement('div');d.className='regua';d.innerHTML=
+        `<div class="top"><div><div class="nome">${ROT[f][0]}</div><div class="muted">${ROT[f][1]}</div></div>
+         <input type="text" class="valor" id="v-${f}" inputmode="numeric" aria-label="${ROT[f][0]}"></div>
+         <input type="range" id="r-${f}" step="1000" aria-label="Régua: ${ROT[f][0]}">
+         <div class="lim"><span id="mn-${f}"></span><span id="mx-${f}"></span></div>
+         <div class="nota" id="n-${f}"></div>`;
+      box.appendChild(d);
+      const r=d.querySelector('input[type=range]'),v=d.querySelector('.valor');
+      r.addEventListener('input',()=>{mudar(f,Number(r.value));atualizar(f);});
+      const aplicar=()=>{mudar(f,parse(v.value));atualizar();};
+      v.addEventListener('change',aplicar);
+      v.addEventListener('keydown',e=>{if(e.key==='Enter')aplicar();});
+    }
+  }
+
+  function atualizar(arrastando){
+    const r=simular(s);
+    for(const f of campos()){
+      const mn=minFor(f,s),mx=Math.max(mn,maxFor(f,s));
+      const rg=document.getElementById('r-'+f),vi=document.getElementById('v-'+f);
+      rg.min=Math.floor(mn);rg.max=Math.ceil(mx);if(f!==arrastando)rg.value=s[f];
+      rg.disabled=mx-mn<1;
+      if(document.activeElement!==vi)vi.value=num(f==='U'?r.U:s[f]);
+      document.getElementById('mn-'+f).textContent='mín. '+fmt(mn);
+      document.getElementById('mx-'+f).textContent='máx. '+fmt(mx);
+      document.getElementById('n-'+f).textContent=notas[f]||'';
+    }
+    if(s.modo==='fixa'){const n=document.getElementById('n-X');n.textContent=(notas.X?notas.X+' ':'')+'Acerto final no último mês: '+fmt(r.last<1?0:r.last)+'.';}
+
+    document.getElementById('h-vte').textContent=fmt(r.p.VTE);
+    document.getElementById('m-E').textContent=fmt(s.E);
+    document.getElementById('m-M1').textContent=fmt(s.M1);
+    document.getElementById('m-U').textContent=fmt(r.U);
+    document.getElementById('m-F2').textContent=s.modo==='fixa'?fmt(s.X)+' por mês':'Varia com a obra';
+    document.getElementById('modo-txt').textContent=s.modo==='fixa'
+      ?'O cliente paga o mesmo valor todo mês da obra. O caixa cobre a diferença e a última parcela fecha a conta.'
+      :'O caixa dá o mesmo desconto percentual em todos os meses da obra. Nenhum mês fica abaixo da mensal da Fase 1.';
+
+    const ck=document.getElementById('check');
+    if(r.over>1){ck.className='check bad';ck.textContent='As parcelas somam '+fmt(r.over)+' a mais que o necessário. Reduza a parcela mensal.';}
+    else{ck.className='check ok';ck.textContent='Tudo o que o cliente paga soma '+fmt(r.total)+', igual ao valor total.';}
+
+    const tb=document.querySelector('#tb tbody');let h='';
+    for(const x of r.rows)h+=`<tr><td>${x.mes}</td><td class="int fase">${x.et}</td><td>${fmt(x.ent)}</td><td class="int">${x.lot?fmt(x.lot):'—'}</td><td class="int">${x.cus?fmt(x.cus):'—'}</td><td class="int">${fmt(x.cx)}</td></tr>`;
+    h+=`<tr class="tot"><td>Total</td><td class="int"></td><td>${fmt(r.total)}</td><td class="int"></td><td class="int"></td><td class="int"></td></tr>`;
+    tb.innerHTML=h;
+  }
+
+  function setModo(m){
+    if(s.modo===m)return;
+    if(m==='fixa'){const r=simular({...s,modo:'acompanhar'});s.X=Math.max(faixa(),r.pays.reduce((a,b)=>a+b,0)/T.N);}
+    s.modo=m;if(m==='fixa')s.ancora='X';
+    document.getElementById('modo-acomp').setAttribute('aria-pressed',m==='acompanhar');
+    document.getElementById('modo-fixa').setAttribute('aria-pressed',m==='fixa');
+    if(m==='acompanhar'){const p=preco();s.U=antesObra(p,s.E,s.M1,0).Q;}
+    montarReguas();acomodar(m==='fixa'?'X':null);atualizar();
+  }
+  document.getElementById('modo-acomp').onclick=()=>setModo('acompanhar');
+  document.getElementById('modo-fixa').onclick=()=>setModo('fixa');
+
+  const tbl=document.getElementById('tb'),tg=document.getElementById('tg');
+  tg.onclick=()=>{tbl.classList.toggle('interno');tg.textContent=tbl.classList.contains('interno')?'Esconder colunas internas':'Mostrar colunas internas';};
+
+  const CEN=['L','J','O','Md','prazo'];
+  function preencherCenario(){for(const k of CEN)document.getElementById('c-'+k).value=k==='prazo'?c[k]:num(c[k]);}
+  for(const k of CEN){
+    const el=document.getElementById('c-'+k);
+    el.addEventListener('change',()=>{
+      let v=parse(el.value);
+      if(k==='prazo')v=Math.max(T.N+1,Math.min(36,v||12));
+      if(k==='J')v=Math.min(v,c.L);
+      c[k]=v;if(c.J>c.L)c.J=c.L;preencherCenario();iniciar();
+    });
+  }
+  document.getElementById('reset').onclick=()=>{c={...INI};preencherCenario();iniciar();};
+
+  preencherCenario();iniciar();
+})();
+</script>
+</body>
+</html>
