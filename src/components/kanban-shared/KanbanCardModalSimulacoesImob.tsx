@@ -1105,19 +1105,13 @@ export function KanbanCardModalSimulacoesImob({
           }}
         >
           <p className="text-sm">{textoFaixaRevisaoCard(ofertasEmRevisao)}</p>
-          <a
-            href={`#oferta-revisao-${primeiraOfertaRevisaoId}`}
+          <Link
+            href={`/loteadores/${cardId}/simulador-template/ofertas/${primeiraOfertaRevisaoId}?editar=1`}
             className="inline-flex min-h-[44px] items-center underline"
             style={{ color: 'inherit', fontFamily: 'var(--moni-font-sans)' }}
-            onClick={(e) => {
-              e.preventDefault();
-              document
-                .getElementById(`oferta-revisao-${primeiraOfertaRevisaoId}`)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}
           >
-            Ver ofertas
-          </a>
+            Revisar oferta
+          </Link>
         </div>
       ) : null}
       <div

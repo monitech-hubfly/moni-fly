@@ -41,10 +41,14 @@ function LinksVoltaOferta({ cardId }: { cardId: string }) {
   );
 }
 
-type Props = { params: Promise<{ id: string; ofertaId: string }> };
+type Props = {
+  params: Promise<{ id: string; ofertaId: string }>;
+  searchParams: Promise<{ editar?: string }>;
+};
 
-export default async function SimuladorOfertaDetalhePage({ params }: Props) {
+export default async function SimuladorOfertaDetalhePage({ params, searchParams }: Props) {
   const { id, ofertaId } = await params;
+  const qs = await searchParams;
   if (!UUID_RE.test(id) || !UUID_RE.test(ofertaId)) notFound();
 
   const supabase = await createClient();
@@ -149,6 +153,7 @@ export default async function SimuladorOfertaDetalhePage({ params }: Props) {
           template={loaded.template}
           cardId={id}
           valorBaseCasaInicial={valorBaseCasaInicial}
+          iniciarEdicao={qs.editar === '1'}
         />
       </div>
     </main>

@@ -1,4 +1,5 @@
 import { parseDecimalInput } from '@/lib/condominios';
+import { resultadoPrecisaRevisao } from '@/lib/simulador/revisao-oferta';
 import { parseMoneyText } from '@/lib/dashboard-novos-negocios/parseMoney';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -615,6 +616,8 @@ export type SimulacaoPagamentoResumo = {
   prazo_total_meses: number | null;
   template_id: string | null;
   empreendimento_id: string | null;
+  precisa_revisao: boolean;
+  motivo_revisao: string | null;
 };
 
 function inputsDaSimulacao(raw: unknown): Record<string, unknown> {
@@ -646,6 +649,7 @@ function resultadoDaSimulacao(raw: unknown): Record<string, unknown> {
 export function mapSimulacaoRow(raw: Record<string, unknown>): SimulacaoPagamentoResumo {
   const inp = inputsDaSimulacao(raw.inputs);
   const res = resultadoDaSimulacao(raw.resultado);
+  const revisao = resultadoPrecisaRevisao(raw.resultado);
   const pick = (key: string) => numOrNull(raw[key]) ?? numOrNull(inp[key]);
   const rendaCliente = pick('renda_cliente');
   const rendaInformada = numOrNull(raw.renda_informada_cliente);
@@ -709,6 +713,8 @@ export function mapSimulacaoRow(raw: Record<string, unknown>): SimulacaoPagament
         : inp.empreendimento_id != null
           ? String(inp.empreendimento_id)
           : null,
+    precisa_revisao: revisao.precisa,
+    motivo_revisao: revisao.motivo,
   };
 }
 

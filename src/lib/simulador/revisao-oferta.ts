@@ -16,6 +16,17 @@ export function resultadoPrecisaRevisao(resultado: unknown): {
   return { precisa: true, motivo: motivo || null };
 }
 
+/** A marcação junta as frases com espaço. Cada frase termina com ponto. */
+export function linhasMotivoRevisao(motivo: string | null | undefined): string[] {
+  const texto = String(motivo ?? '').trim();
+  if (!texto) return [];
+  return texto
+    .split(/\.\s+/)
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .map((parte) => (parte.endsWith('.') ? parte : `${parte}.`));
+}
+
 export function marcarResultadoRevisao(resultado: unknown, motivo: string): Record<string, unknown> {
   return {
     ...objeto(resultado),

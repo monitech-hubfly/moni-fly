@@ -70,6 +70,7 @@ type Props = {
   ofertaInicial?: SimulacaoPagamentoResumo;
   /** Custo de construção do card IMOB (`valor_base_casa`). Usado se a simulação ainda não tiver valor_casa. */
   valorBaseCasaInicial?: number | null;
+  onSalvaComSucesso?: () => void;
 };
 
 const fieldCls =
@@ -109,6 +110,7 @@ export function CalculadoraOferta({
   ofertaId,
   ofertaInicial,
   valorBaseCasaInicial = null,
+  onSalvaComSucesso,
 }: Props) {
   const router = useRouter();
   const cardId = kanbanCardId || loteadorId;
@@ -376,6 +378,7 @@ export function CalculadoraOferta({
 
     if (modoEdicao) {
       setMensagem('Oferta atualizada com sucesso!');
+      onSalvaComSucesso?.();
       startTransition(() => {
         router.refresh();
       });
@@ -922,9 +925,9 @@ export function CalculadoraOferta({
                 label="Entrada confirmada (R$)"
                 valor={entradaConf}
                 onValorChange={onEntradaConfirmada}
-                dica={`Mínimo: ${formatarMoeda(entradaMinima)}`}
-                dicaValida
-                erro={erroEntrada}
+                dica={entradaAbaixoMinimo ? undefined : `Mínimo: ${formatarMoeda(entradaMinima)}`}
+                dicaValida={entradaAbaixoMinimo ? undefined : true}
+                erro={entradaAbaixoMinimo ? `Mínimo: ${formatarMoeda(entradaMinima)}` : null}
               />
               <CampoMoedaConfirmado
                 label="Parcela mensal confirmada (R$)"
@@ -937,9 +940,9 @@ export function CalculadoraOferta({
                 label="Parcela única confirmada (R$)"
                 valor={parcelaUnicaConf}
                 onValorChange={onParcelaUnicaConfirmada}
-                dica={`Mínimo: ${formatarMoeda(parcelaUnicaMinimaHint)}`}
-                dicaValida
-                erro={erroUnica}
+                dica={unicaAbaixoMinimo ? undefined : `Mínimo: ${formatarMoeda(parcelaUnicaMinimaHint)}`}
+                dicaValida={unicaAbaixoMinimo ? undefined : true}
+                erro={unicaAbaixoMinimo ? `Mínimo: ${formatarMoeda(parcelaUnicaMinimaHint)}` : null}
               />
             </div>
             <div className="mt-6 flex flex-col gap-4">

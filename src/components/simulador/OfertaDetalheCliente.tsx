@@ -11,12 +11,14 @@ import type {
 import { OfertaDetalheLeitura } from '@/components/simulador/OfertaDetalheLeitura';
 import { CalculadoraOferta } from '@/components/simulador/CalculadoraOferta';
 import { BotaoImprimirOferta } from '@/components/simulador/BotaoImprimirOferta';
+import { FaixaRevisaoOferta } from '@/components/simulador/FaixaRevisaoOferta';
 
 type Props = {
   oferta: SimulacaoPagamentoResumo;
   template: LoteamentoSimuladorTemplateRow | null;
   cardId: string;
   valorBaseCasaInicial?: number | null;
+  iniciarEdicao?: boolean;
 };
 
 const btnBaseStyle = {
@@ -38,9 +40,11 @@ export function OfertaDetalheCliente({
   template,
   cardId,
   valorBaseCasaInicial = null,
+  iniciarEdicao = false,
 }: Props) {
   const router = useRouter();
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState(iniciarEdicao);
+  const [faixaOculta, setFaixaOculta] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -60,9 +64,17 @@ export function OfertaDetalheCliente({
   }
 
   const templateConfig = template ? montarTemplateParaEngine(template) : null;
+  const mostrarFaixa = oferta.precisa_revisao && !faixaOculta;
 
   return (
     <div className="flex flex-col gap-4">
+      {mostrarFaixa ? (
+        <FaixaRevisaoOferta
+          motivo={oferta.motivo_revisao}
+          modo={editando ? 'edicao' : 'leitura'}
+          onEditar={() => setEditando(true)}
+        />
+      ) : null}
       {erro ? (
         <div
           className="moni-tag-atrasado px-4 py-3 text-sm"
@@ -116,6 +128,7 @@ export function OfertaDetalheCliente({
           ofertaId={oferta.id}
           ofertaInicial={oferta}
           valorBaseCasaInicial={valorBaseCasaInicial}
+          onSalvaComSucesso={() => setFaixaOculta(true)}
         />
       ) : (
         <OfertaDetalheLeitura oferta={oferta} template={template} />

@@ -674,7 +674,7 @@ export function SimuladorTemplateForm({
             </p>
             <ListaOfertasRevisao
               itens={resumo.revisao}
-              hrefOferta={(id) => `/loteadores/${cardId}/simulador-template/ofertas/${id}`}
+              hrefOferta={(id) => `/loteadores/${cardId}/simulador-template/ofertas/${id}?editar=1`}
             />
           </div>
         ) : null}
