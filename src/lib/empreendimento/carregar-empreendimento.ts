@@ -5,7 +5,7 @@ import { parsePlanilhaLotesBuffer } from '@/lib/simulador/parse-planilha-lotes';
 import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornada';
 import { calcularOferta } from '@/lib/simulador/calcular-oferta';
 import { valorExibidoNaJornada } from '@/lib/simulador/valor-exibido-jornada';
-import { resultadoPrecisaRevisao } from '@/lib/simulador/revisao-oferta';
+import { empreendimentoIdDaOferta, resultadoPrecisaRevisao } from '@/lib/simulador/revisao-oferta';
 import {
   mapSimulacaoRow,
   mapTemplateRow,
@@ -33,11 +33,6 @@ function numOrNull(raw: unknown): number | null {
   if (raw == null || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
-}
-
-function asRecord(raw: unknown): Record<string, unknown> {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
-  return {};
 }
 
 function primeiroPositivo(...vals: Array<number | null | undefined>): number | null {
@@ -337,8 +332,7 @@ async function enriquecerOfertasETemplate(
     const sim = mapSimulacaoRow(row);
     const nome = String(sim.nome ?? '').trim();
     if (!sim.id || !nome) continue;
-    const inp = asRecord(row.inputs);
-    const empId = String(inp.empreendimento_id ?? '').trim();
+    const empId = empreendimentoIdDaOferta({ inputs: row.inputs });
     if (!empId || !imobById.has(empId)) continue;
     elegiveis += 1;
     const revisao = resultadoPrecisaRevisao(row.resultado);

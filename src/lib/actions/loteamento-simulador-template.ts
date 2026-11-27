@@ -44,7 +44,8 @@ import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornad
 import { motivosTravaComLinha, type CamposTravaOferta } from '@/lib/simulador/trava-template-oferta';
 import { montarFotoTemplateUsado, type FotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
 import {
-  ehOfertaHelenna,
+  ehOfertaHelennaNoImob,
+  idsEmpreendimentoImobDoCard,
   marcarResultadoRevisao,
   mensagemResumoRecalculo,
   type OfertaEmRevisao,
@@ -843,8 +844,24 @@ async function recalcularOfertasHelenna(
     };
   }
 
+  const { data: imobRows, error: imobErr } = await supabase
+    .from('imob_card_empreendimentos')
+    .select('id, tipo')
+    .eq('card_id', cardId);
+  if (imobErr) {
+    console.error('[recalcular-ofertas] imob', imobErr.message);
+    return {
+      atualizadas: 0,
+      revisao: [],
+      erros: [{ nome: 'Ofertas do template' }],
+      falhaListagem: true,
+    };
+  }
+  const idsImob = idsEmpreendimentoImobDoCard(
+    (imobRows ?? []) as { id?: unknown; tipo?: unknown }[],
+  );
   const linhas = (data ?? []).filter((row) =>
-    ehOfertaHelenna(row as Record<string, unknown>, templateId),
+    ehOfertaHelennaNoImob(row as Record<string, unknown>, templateId, idsImob),
   );
   if (linhas.length === 0) return vazio;
 

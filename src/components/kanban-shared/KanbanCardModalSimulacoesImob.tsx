@@ -23,7 +23,12 @@ import {
   simuladorTemplateMarcadoNoCliente,
   subscribeSimuladorCardUi,
 } from '@/lib/simulador/simulador-card-ui-state';
-import { resultadoPrecisaRevisao, textoFaixaRevisaoCard } from '@/lib/simulador/revisao-oferta';
+import {
+  empreendimentoIdDaOferta,
+  idsEmpreendimentoImobDoCard,
+  resultadoPrecisaRevisao,
+  textoFaixaRevisaoCard,
+} from '@/lib/simulador/revisao-oferta';
 import { createClient } from '@/lib/supabase/client';
 import {
   IMOB_STATUS_IMOVEL,
@@ -755,7 +760,7 @@ export function KanbanCardModalSimulacoesImob({
         row.inputs && typeof row.inputs === 'object' && !Array.isArray(row.inputs)
           ? (row.inputs as Record<string, unknown>)
           : {};
-      const empId = String(inputs.empreendimento_id ?? '').trim();
+      const empId = empreendimentoIdDaOferta({ inputs });
       if (!empId) continue;
       const nome = String(row.nome ?? '').trim();
       if (!nome) continue;
@@ -787,9 +792,11 @@ export function KanbanCardModalSimulacoesImob({
 
   const showrooms = itens.filter((it) => (it.tipo ?? 'empreendimento') === 'showroom');
   const empreendimentos = itens.filter((it) => (it.tipo ?? 'empreendimento') !== 'showroom');
+  const idsImob = idsEmpreendimentoImobDoCard(empreendimentos);
   let ofertasEmRevisao = 0;
   let primeiraOfertaRevisaoId: string | null = null;
   for (const item of empreendimentos) {
+    if (!idsImob.has(item.id)) continue;
     for (const oferta of ofertasPorEmp.get(item.id) ?? []) {
       if (oferta.revisaoMotivo == null) continue;
       ofertasEmRevisao += 1;

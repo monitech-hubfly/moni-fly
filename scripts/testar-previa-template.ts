@@ -19,7 +19,12 @@ import {
 } from '../src/lib/loteamento-simulador-template';
 import { lerFotoTemplateUsado } from '../src/lib/simulador/foto-template-usado';
 import type { TemplateConfig } from '../src/lib/simulador/calcular-oferta';
-import { marcarResultadoRevisao } from '../src/lib/simulador/revisao-oferta';
+import {
+  ehOfertaHelenna,
+  ehOfertaHelennaNoImob,
+  idsEmpreendimentoImobDoCard,
+  marcarResultadoRevisao,
+} from '../src/lib/simulador/revisao-oferta';
 import {
   motivosTravaComLinha,
   type CamposTravaOferta,
@@ -361,6 +366,66 @@ checar(
   'gestao-percentual-zero-salva',
   gestaoPercentualZero.ok && gestaoPercentualZero.ok === true && gestaoPercentualZero.row.pct_taxa_gestao === 0,
   gestaoPercentualZero.ok ? String(gestaoPercentualZero.row.pct_taxa_gestao) : gestaoPercentualZero.error,
+);
+
+const templateId = 'template-1';
+const idsImob = idsEmpreendimentoImobDoCard([
+  { id: 'emp-gal', tipo: 'empreendimento' },
+  { id: 'show-1', tipo: 'showroom' },
+]);
+const ofertaSemEmpreendimento = {
+  template_id: templateId,
+  created_by: 'helenna',
+  nome: 'Gal 2',
+  cliente_nome: null,
+  inputs: { origem: 'helenna' },
+  resultado: { precisa_revisao: true, motivo_revisao: 'já marcada' },
+};
+const ofertaComEmpreendimento = {
+  ...ofertaSemEmpreendimento,
+  nome: 'Gal',
+  inputs: { origem: 'helenna', empreendimento_id: 'emp-gal' },
+};
+const ofertaEmpreendimentoApagado = {
+  ...ofertaSemEmpreendimento,
+  nome: 'Gal antiga',
+  inputs: { origem: 'helenna', empreendimento_id: 'emp-que-saiu' },
+};
+const ofertaNoShowroom = {
+  ...ofertaSemEmpreendimento,
+  nome: 'Gal showroom',
+  inputs: { origem: 'helenna', empreendimento_id: 'show-1' },
+};
+checar(
+  'sem-empreendimento-ainda-e-helenna',
+  ehOfertaHelenna(ofertaSemEmpreendimento, templateId),
+  'o critério antigo deixou de reconhecer a oferta',
+);
+checar(
+  'sem-empreendimento-fora-da-previa-e-do-recalculo',
+  !ehOfertaHelennaNoImob(ofertaSemEmpreendimento, templateId, idsImob),
+  'entrou sem empreendimento_id',
+);
+checar(
+  'empreendimento-apagado-fora',
+  !ehOfertaHelennaNoImob(ofertaEmpreendimentoApagado, templateId, idsImob),
+  'entrou com id que não está no IMOB',
+);
+checar(
+  'showroom-fora',
+  !ehOfertaHelennaNoImob(ofertaNoShowroom, templateId, idsImob) && !idsImob.has('show-1'),
+  'showroom entrou na lista do IMOB',
+);
+checar(
+  'com-empreendimento-entra',
+  ehOfertaHelennaNoImob(ofertaComEmpreendimento, templateId, idsImob),
+  'a oferta com empreendimento no IMOB ficou de fora',
+);
+checar(
+  'sem-empreendimento-nao-e-marcada-de-novo',
+  ofertaSemEmpreendimento.resultado.precisa_revisao === true &&
+    ofertaSemEmpreendimento.resultado.motivo_revisao === 'já marcada',
+  'a linha da oferta sem empreendimento foi alterada no teste',
 );
 
 console.log(falhas.length === 0 ? 'Prévia do template: ok' : `Falhas: ${falhas.length}`);

@@ -58,6 +58,46 @@ export function ehOfertaHelenna(
   return origem !== 'corretor_qr';
 }
 
+/** O mesmo vínculo do accordion e do passo 2: `inputs.empreendimento_id`. */
+export function empreendimentoIdDaOferta(row: { inputs?: unknown }): string {
+  return String(objeto(row.inputs).empreendimento_id ?? '').trim();
+}
+
+/**
+ * Oferta da Helenna que entra na prévia e no recálculo.
+ * O critério antigo, e o id do empreendimento presente na lista do IMOB do card
+ * (tipo diferente de showroom). Sem esse id, a oferta fica fora e não é alterada.
+ */
+export function ehOfertaHelennaNoImob(
+  row: {
+    template_id?: unknown;
+    created_by?: unknown;
+    nome?: unknown;
+    cliente_nome?: unknown;
+    inputs?: unknown;
+  },
+  templateId: string,
+  idsEmpreendimentoImob: ReadonlySet<string>,
+): boolean {
+  if (!ehOfertaHelenna(row, templateId)) return false;
+  const empId = empreendimentoIdDaOferta(row);
+  return empId !== '' && idsEmpreendimentoImob.has(empId);
+}
+
+/** Ids de `imob_card_empreendimentos` do card, sem showroom. Igual ao passo 2. */
+export function idsEmpreendimentoImobDoCard(
+  rows: readonly { id?: unknown; tipo?: unknown }[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = String(row.id ?? '').trim();
+    if (!id) continue;
+    if (String(row.tipo ?? 'empreendimento').trim() === 'showroom') continue;
+    ids.add(id);
+  }
+  return ids;
+}
+
 export type OfertaEmRevisao = { id: string; nome: string; motivo: string };
 
 export type ResumoRecalculoOfertas = {
