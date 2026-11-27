@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -73,7 +74,9 @@ export function SimuladorTemplateForm({
 }: Props) {
   const router = useRouter();
   const [draft, setDraft] = useState(draftInicial);
+  const draftRef = useRef(draftInicial);
   const [rascunhoBase, setRascunhoBase] = useState(() => JSON.stringify(draftInicial));
+  const rascunhoBaseRef = useRef(JSON.stringify(draftInicial));
   const [pageSlug, setPageSlug] = useState(() =>
     slugInicialDoCard(cardId, nomeCondominio),
   );
@@ -94,8 +97,12 @@ export function SimuladorTemplateForm({
   const [copiadoMoni, setCopiadoMoni] = useState(false);
 
   useEffect(() => {
+    if (JSON.stringify(draftRef.current) !== rascunhoBaseRef.current) return;
+    draftRef.current = draftInicial;
     setDraft(draftInicial);
-    setRascunhoBase(JSON.stringify(draftInicial));
+    const serial = JSON.stringify(draftInicial);
+    rascunhoBaseRef.current = serial;
+    setRascunhoBase(serial);
     setPageSlug(slugInicialDoCard(cardId, nomeCondominio));
     setPageSlugSalvo(String(pageSlugInicial ?? '').trim());
     setLinkMoni(linkMoniInicial);
@@ -113,7 +120,9 @@ export function SimuladorTemplateForm({
     key: K,
     value: LoteamentoSimuladorTemplateDraft[K],
   ) => {
-    setDraft((prev) => ({ ...prev, [key]: value }));
+    const next = { ...draftRef.current, [key]: value };
+    draftRef.current = next;
+    setDraft(next);
     setMensagem(null);
     setErro(null);
   };
@@ -146,8 +155,11 @@ export function SimuladorTemplateForm({
     marcarSimuladorTemplateSalvo(cardId);
     setJaSalvo(true);
     const nextDraft = res.template ? rowToSimuladorTemplateDraft(res.template) : snapshot;
+    draftRef.current = nextDraft;
     setDraft(nextDraft);
-    setRascunhoBase(JSON.stringify(nextDraft));
+    const serial = JSON.stringify(nextDraft);
+    rascunhoBaseRef.current = serial;
+    setRascunhoBase(serial);
     const slugSalvo = String(res.pageSlug ?? '').trim();
     setPageSlug(slugSalvo);
     setPageSlugSalvo(slugSalvo);
@@ -168,7 +180,7 @@ export function SimuladorTemplateForm({
 
   async function onSalvar() {
     if (!podeSalvar || salvando) return;
-    const snapshot: LoteamentoSimuladorTemplateDraft = { ...draft };
+    const snapshot: LoteamentoSimuladorTemplateDraft = { ...draftRef.current };
     const slugSnapshot = pageSlug;
     setSalvando(true);
     setErro(null);
@@ -212,6 +224,10 @@ export function SimuladorTemplateForm({
       className="flex flex-col gap-8"
       onSubmit={(e) => {
         e.preventDefault();
+        flushSync(() => {
+          const ativo = document.activeElement;
+          if (ativo instanceof HTMLElement) ativo.blur();
+        });
         void onSalvar();
       }}
     >
@@ -393,7 +409,8 @@ export function SimuladorTemplateForm({
               value={draft.tipo_taxa_gestao}
               onChange={(e) => {
                 const tipo = e.target.value as TipoTaxaGestao;
-                setDraft((prev) => ({
+                const prev = draftRef.current;
+                const next = {
                   ...prev,
                   tipo_taxa_gestao: tipo,
                   pct_taxa_gestao:
@@ -404,7 +421,9 @@ export function SimuladorTemplateForm({
                     tipo === 'fixo' && prev.taxa_gestao_valor.trim() === ''
                       ? VALOR_TAXA_GESTAO_FIXO_PADRAO_UI
                       : prev.taxa_gestao_valor,
-                }));
+                };
+                draftRef.current = next;
+                setDraft(next);
                 setMensagem(null);
                 setErro(null);
               }}

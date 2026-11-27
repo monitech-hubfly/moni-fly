@@ -403,6 +403,87 @@ export function mapTemplateRow(raw: Record<string, unknown>): LoteamentoSimulado
   };
 }
 
+/**
+ * Colunas antigas que o motor ainda lê se a coluna nova vier vazia.
+ * A prévia e o recálculo apagam estas da linha anterior: vale o formulário.
+ */
+export const COLUNAS_ALIAS_TEMPLATE_ANTIGO = [
+  'premissa_entrada_lote_nao_pago',
+  'premissa_entrada_lote_parcial',
+  'pct_plataforma_entrada',
+  'itbi_percentual',
+  'perc_cp',
+  'perc_entrada_minima',
+  'perc_entrada_sugerida',
+] as const;
+
+/**
+ * Mesma conversão do salvamento: percentual da tela → fração (7 → 0,07).
+ * Não inclui id nem dono do card.
+ */
+export function valoresDoRascunhoTemplate(
+  draft: LoteamentoSimuladorTemplateDraft,
+): { ok: true; row: Record<string, unknown> } | { ok: false; error: string } {
+  const prazo = parseDecimalInput(draft.prazo_obra_meses);
+  if (prazo == null || prazo < PRAZO_OBRA_MESES_MINIMO) {
+    return { ok: false, error: `Prazo de obra mínimo é ${PRAZO_OBRA_MESES_MINIMO} meses.` };
+  }
+  return {
+    ok: true,
+    row: {
+      pct_itbi: percentualUiParaFracao(draft.pct_itbi),
+      pct_taxa_plataforma: percentualUiParaFracao(draft.pct_taxa_plataforma),
+      pct_taxa_gestao: Number(percentualUiParaFracao(draft.pct_taxa_gestao)),
+      tipo_taxa_gestao: draft.tipo_taxa_gestao === 'fixo' ? 'fixo' : 'percentual',
+      taxa_gestao_valor: Math.max(
+        0,
+        parseMoneyText(draft.taxa_gestao_valor) ?? parseDecimalInput(draft.taxa_gestao_valor) ?? 0,
+      ),
+      percentual_plataforma_entrada: Number(
+        Math.min(1, Math.max(0, percentualUiOpcionalParaFracao(draft.percentual_plataforma_entrada) ?? 0)),
+      ),
+      pct_lucro_loteadora: percentualUiParaFracao(draft.pct_lucro_loteadora),
+      pct_lucro_moni: percentualUiParaFracao(draft.pct_lucro_moni),
+      pct_lucro_franqueado: percentualUiParaFracao(draft.pct_lucro_franqueado),
+      pct_impostos: percentualUiParaFracao(draft.pct_impostos),
+      pct_impostos_recursos_proprios: percentualUiParaFracao(draft.pct_impostos_recursos_proprios),
+      pct_comissao_corretor: percentualUiParaFracao(draft.pct_comissao_corretor),
+      taxa_juros_credito_ponte:
+        draft.taxa_juros_credito_ponte.trim() === ''
+          ? JUROS_CREDITO_PONTE_PADRAO_FRACAO
+          : percentualUiParaFracao(draft.taxa_juros_credito_ponte),
+      tipo_juros_cp: draft.tipo_juros_cp === 'total' ? 'total' : 'mes_a_mes',
+      taxa_juros_financiamento_anual:
+        draft.taxa_juros_financiamento_anual.trim() === ''
+          ? TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO
+          : percentualUiParaFracao(draft.taxa_juros_financiamento_anual),
+      taxa_juros_parcelado_mes: percentualUiOpcionalParaFracao(draft.taxa_juros_parcelado_mes),
+      entrada_minima_loteadora: montarPremissa(draft.entrada_minima_tipo, draft.entrada_minima_valor),
+      prazo_obra_meses: Math.round(prazo),
+      prazo_desembolso_sugerido: Math.round(prazo),
+    },
+  };
+}
+
+/**
+ * A linha que a prévia e o recálculo entregam ao motor.
+ * Os valores do rascunho (já convertidos) ficam por cima.
+ * Os aliases da linha anterior saem, para o motor não cair no template antigo.
+ */
+export function linhaDoTemplateComRascunho(
+  linhaAnterior: Record<string, unknown> | null,
+  linhaDoRascunho: Record<string, unknown>,
+): Record<string, unknown> {
+  const base: Record<string, unknown> = { ...(linhaAnterior ?? {}) };
+  for (const chave of COLUNAS_ALIAS_TEMPLATE_ANTIGO) delete base[chave];
+  const id = base.id ?? linhaDoRascunho.id;
+  return {
+    ...base,
+    ...linhaDoRascunho,
+    ...(id != null ? { id } : {}),
+  };
+}
+
 export function montarPremissa(tipo: PremissaEntradaTipo, rawValor: string): PremissaEntrada | null {
   if (tipo === 'percentual') {
     const fracao = percentualUiParaFracao(rawValor);

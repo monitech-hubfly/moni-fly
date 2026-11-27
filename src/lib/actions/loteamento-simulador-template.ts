@@ -18,15 +18,13 @@ import {
   isColunaSimulador576Ausente,
   isColunaSimuladorAjusteAusente,
   isTabelaSimuladorAusente,
+  linhaDoTemplateComRascunho,
   mapTemplateRow,
   mapSimulacaoRow,
-  montarPremissa,
   percentualUiParaFracao,
-  percentualUiOpcionalParaFracao,
-  JUROS_CREDITO_PONTE_PADRAO_FRACAO,
-  TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO,
-  PRAZO_OBRA_MESES_MINIMO,
+  valoresDoRascunhoTemplate,
   TOAST_TEMPLATE_SALVO,
+  TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO,
   inferirCondicaoLote,
   valoresImobDaSimulacao,
   normalizarSlugJornadaPublica,
@@ -39,19 +37,10 @@ import { vincularOfertaAoEmpreendimentoImob } from '@/lib/actions/imob-simulacoe
 import { gerarSlugCard } from '@/lib/utils/slug';
 import {
   calcularOferta,
-  calcularParcelaUnicaMinimaConfirmada,
-  entradaAbaixoDoMinimo,
-  entradaMinimaOferta,
-  jaPagoAcimaDoLote,
-  mensagemEntradaMinima,
-  mensagemJaPagoAcimaDoLote,
-  mensagemPagamentoAMaior,
-  mensagemParcelaUnicaMinima,
-  pagamentoAMaiorBloqueia,
-  parcelaUnicaAbaixoDoMinimo,
   type OfertaConfig,
 } from '@/lib/simulador/calcular-oferta';
 import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornada';
+import { motivosTravaComLinha, type CamposTravaOferta } from '@/lib/simulador/trava-template-oferta';
 import { montarFotoTemplateUsado, type FotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
 import {
   ehOfertaHelenna,
@@ -448,52 +437,16 @@ function draftParaRow(
   draft: LoteamentoSimuladorTemplateDraft,
   ctx: { cardId: string; redeLoteadorId: string | null; userId: string; tituloCard: string },
 ): { ok: true; row: Record<string, unknown> } | Err {
-  const prazo = parseDecimalInput(draft.prazo_obra_meses);
-  if (prazo == null || prazo < PRAZO_OBRA_MESES_MINIMO) {
-    return { ok: false, error: `Prazo de obra mínimo é ${PRAZO_OBRA_MESES_MINIMO} meses.` };
-  }
-
+  const valores = valoresDoRascunhoTemplate(draft);
+  if (!valores.ok) return valores;
   const nome = draft.nome.trim() || ctx.tituloCard || null;
-
   return {
     ok: true,
     row: {
       kanban_card_id: ctx.cardId,
       rede_loteador_id: ctx.redeLoteadorId,
       nome,
-      pct_itbi: percentualUiParaFracao(draft.pct_itbi),
-      pct_taxa_plataforma: percentualUiParaFracao(draft.pct_taxa_plataforma),
-      pct_taxa_gestao: Number(percentualUiParaFracao(draft.pct_taxa_gestao)),
-      tipo_taxa_gestao: draft.tipo_taxa_gestao === 'fixo' ? 'fixo' : 'percentual',
-      taxa_gestao_valor: Math.max(
-        0,
-        parseMoneyText(draft.taxa_gestao_valor) ?? parseDecimalInput(draft.taxa_gestao_valor) ?? 0,
-      ),
-      percentual_plataforma_entrada: Number(
-        Math.min(1, Math.max(0, percentualUiOpcionalParaFracao(draft.percentual_plataforma_entrada) ?? 0)),
-      ),
-      pct_lucro_loteadora: percentualUiParaFracao(draft.pct_lucro_loteadora),
-      pct_lucro_moni: percentualUiParaFracao(draft.pct_lucro_moni),
-      pct_lucro_franqueado: percentualUiParaFracao(draft.pct_lucro_franqueado),
-      pct_impostos: percentualUiParaFracao(draft.pct_impostos),
-      pct_impostos_recursos_proprios: percentualUiParaFracao(draft.pct_impostos_recursos_proprios),
-      pct_comissao_corretor: percentualUiParaFracao(draft.pct_comissao_corretor),
-      taxa_juros_credito_ponte:
-        draft.taxa_juros_credito_ponte.trim() === ''
-          ? JUROS_CREDITO_PONTE_PADRAO_FRACAO
-          : percentualUiParaFracao(draft.taxa_juros_credito_ponte),
-      tipo_juros_cp: draft.tipo_juros_cp === 'total' ? 'total' : 'mes_a_mes',
-      taxa_juros_financiamento_anual:
-        draft.taxa_juros_financiamento_anual.trim() === ''
-          ? TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO
-          : percentualUiParaFracao(draft.taxa_juros_financiamento_anual),
-      taxa_juros_parcelado_mes: percentualUiOpcionalParaFracao(draft.taxa_juros_parcelado_mes),
-      entrada_minima_loteadora: montarPremissa(
-        draft.entrada_minima_tipo,
-        draft.entrada_minima_valor,
-      ),
-      prazo_obra_meses: Math.round(prazo),
-      prazo_desembolso_sugerido: Math.round(prazo),
+      ...valores.row,
       updated_at: new Date().toISOString(),
       updated_by: ctx.userId,
     },
@@ -505,6 +458,7 @@ export async function salvarSimuladorTemplateDoCard(
   draft: LoteamentoSimuladorTemplateDraft,
   _pageSlugRaw = '',
 ): Promise<Ok | Err> {
+  noStore();
   const auth = await requireStaff();
   if (!auth.ok) return auth;
   const card = await carregarCardLoteadores(auth.supabase, cardId);
@@ -611,6 +565,7 @@ export async function salvarSimuladorTemplateDoCard(
         .single();
       if (!errCampo && savedCampo) {
         saved = savedCampo as Record<string, unknown>;
+        payload = { ...payload, [coluna]: valor };
         continue;
       }
       if (!errCampo) continue;
@@ -644,7 +599,8 @@ export async function salvarSimuladorTemplateDoCard(
     return { ok: false, error: mensagemColunas575() };
   }
 
-  const template = mapTemplateRow(saved);
+  const linhaGravada = linhaDoTemplateComRascunho(saved, payload);
+  const template = mapTemplateRow(linhaGravada);
   const slugSalvo = await persistirSlugJornadaDoCard(auth.supabase, cardId, slugNorm.slug);
   if (!slugSalvo.ok) return slugSalvo;
 
@@ -652,7 +608,12 @@ export async function salvarSimuladorTemplateDoCard(
   let mensagem = TOAST_TEMPLATE_SALVO;
   let resumo: ResumoRecalculoOfertas | null = null;
   try {
-    const calculo = await recalcularOfertasHelenna(auth.supabase, cardId, saved, true);
+    const calculo = await recalcularOfertasHelenna(
+      auth.supabase,
+      cardId,
+      linhaGravada,
+      true,
+    );
     if (calculo.falhaListagem || calculo.revisao.length > 0 || calculo.erros.length > 0) {
       resumo = {
         atualizadas: calculo.atualizadas,
@@ -688,6 +649,7 @@ export async function preverRevisaoTemplateDoCard(
   cardId: string,
   draft: LoteamentoSimuladorTemplateDraft,
 ): Promise<{ ok: true; revisao: OfertaEmRevisao[] } | Err> {
+  noStore();
   const auth = await requireStaff();
   if (!auth.ok) return auth;
   const card = await carregarCardLoteadores(auth.supabase, cardId);
@@ -712,11 +674,10 @@ export async function preverRevisaoTemplateDoCard(
   if (errExist && errExist.code !== 'PGRST116') return erroBancoSimulador(errExist.message);
   if (!existente || !(existente as { id?: string }).id) return { ok: true, revisao: [] };
 
-  const templateRow = {
-    ...(existente as Record<string, unknown>),
-    ...packed.row,
-    id: (existente as { id: string }).id,
-  };
+  const templateRow = linhaDoTemplateComRascunho(
+    existente as Record<string, unknown>,
+    packed.row,
+  );
   try {
     const calculo = await recalcularOfertasHelenna(auth.supabase, cardId, templateRow, false);
     if (calculo.falhaListagem) {
@@ -777,25 +738,10 @@ function parseInteiroCampo(raw: string, label: string, opts?: { obrigatorio?: bo
   return { ok: true, valor: Math.round(n) };
 }
 
-type CamposTravaOferta = {
-  valorLote: number;
-  valorCasa: number;
-  valorCustomizacao: number;
-  valorAcoplamento: number;
-  valorJaPago: number;
-  prazoTotalMeses: number | null;
-  parcelaMensalBase: number;
-  renda: number;
-  prazoFinanciamentoAnos: number | null;
-  taxaFinanciamentoAnual: number;
-  entradaConfirmada: number | null;
-  mensalConfirmada: number;
-  parcelaUnicaConfirmada: number | null;
-};
-
 /**
  * Todas as travas de "Salvar oferta" que a oferta quebra agora.
  * null = sem template ou prazo de fase 1 inválido (a gravação manual também não trava nesse caso).
+ * Com a linha informada, não relê o template no banco.
  */
 async function listarMotivosTravaOferta(
   supabase: AuthOk['supabase'],
@@ -803,61 +749,13 @@ async function listarMotivosTravaOferta(
   v: CamposTravaOferta,
   templateRowInformada?: Record<string, unknown>,
 ): Promise<string[] | null> {
-  const motivos: string[] = [];
-  if (jaPagoAcimaDoLote(v.valorJaPago, v.valorLote)) {
-    motivos.push(mensagemJaPagoAcimaDoLote());
-  }
   let row: Record<string, unknown> | null = templateRowInformada ?? null;
   if (!row) {
     const { data, error } = await supabase.from(TABELA).select('*').eq('kanban_card_id', cardId).limit(1);
     row = !error && Array.isArray(data) && data[0] ? (data[0] as Record<string, unknown>) : null;
   }
-  if (!row) return motivos.length > 0 ? motivos : null;
-  const template = montarTemplateParaEngine(mapTemplateRow(row as Record<string, unknown>));
-  const prazoFase1 = (v.prazoTotalMeses ?? 0) - Math.max(0, Math.round(template.prazo_obra_meses));
-  if (prazoFase1 < 1) return motivos.length > 0 ? motivos : null;
-
-  const oferta: OfertaConfig = {
-    valor_lote: v.valorLote,
-    valor_casa: v.valorCasa,
-    valor_customizacao: v.valorCustomizacao,
-    valor_acoplamento: v.valorAcoplamento,
-    valor_ja_pago: v.valorJaPago,
-    prazo_meses: prazoFase1,
-    parcela_mensal: v.parcelaMensalBase,
-    renda_cliente: v.renda,
-    prazo_financiamento_anos: v.prazoFinanciamentoAnos ?? 30,
-    taxa_financiamento_anual: v.taxaFinanciamentoAnual,
-  };
-  const fluxoConfirmado = calcularOferta(template, {
-    ...oferta,
-    ...(v.entradaConfirmada != null ? { entrada_confirmada: v.entradaConfirmada } : {}),
-    ...(v.mensalConfirmada > 0 ? { mensal_confirmada: v.mensalConfirmada } : {}),
-    ...(v.parcelaUnicaConfirmada != null ? { parcela_unica_confirmada: v.parcelaUnicaConfirmada } : {}),
-  });
-  if (pagamentoAMaiorBloqueia(fluxoConfirmado.valor_pago_a_maior)) {
-    motivos.push(mensagemPagamentoAMaior(fluxoConfirmado.valor_pago_a_maior));
-  }
-  if (v.parcelaUnicaConfirmada == null && v.entradaConfirmada == null) {
-    return motivos;
-  }
-  const sugerido = calcularOferta(template, oferta);
-  const entradaMinima = entradaMinimaOferta(sugerido);
-  if (v.entradaConfirmada != null && entradaAbaixoDoMinimo(v.entradaConfirmada, entradaMinima)) {
-    motivos.push(mensagemEntradaMinima(entradaMinima));
-  }
-  if (v.parcelaUnicaConfirmada != null) {
-    const entrada =
-      v.entradaConfirmada != null && v.entradaConfirmada > 0
-        ? v.entradaConfirmada
-        : sugerido.entrada_sugerida;
-    const mensal = v.mensalConfirmada > 0 ? v.mensalConfirmada : sugerido.parcela_mensal_usada;
-    const minimo = calcularParcelaUnicaMinimaConfirmada(template, oferta, entrada, mensal);
-    if (parcelaUnicaAbaixoDoMinimo(v.parcelaUnicaConfirmada, minimo)) {
-      motivos.push(mensagemParcelaUnicaMinima(minimo));
-    }
-  }
-  return motivos;
+  const motivos = motivosTravaComLinha(row, v);
+  return motivos.length > 0 ? motivos : null;
 }
 
 /**
