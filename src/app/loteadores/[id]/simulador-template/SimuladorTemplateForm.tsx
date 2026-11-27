@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -224,10 +223,6 @@ export function SimuladorTemplateForm({
       className="flex flex-col gap-8"
       onSubmit={(e) => {
         e.preventDefault();
-        flushSync(() => {
-          const ativo = document.activeElement;
-          if (ativo instanceof HTMLElement) ativo.blur();
-        });
         void onSalvar();
       }}
     >

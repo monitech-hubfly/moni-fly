@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { flushSync } from 'react-dom';
 import {
   formatarNumeroInput,
   parsearNumeroInput,
@@ -24,6 +25,8 @@ type Props = {
  * Input numérico com máscara pt-BR.
  * O estado do pai continua número puro; a formatação é só de exibição.
  * Enquanto o campo está focado, o texto digitado é preservado (vírgula/parcial).
+ * Antes de um clique fora ou de Enter, o texto vai para o pai na hora:
+ * salvar/calcular não depende de o campo perder o foco.
  */
 export function CampoNumeroBr({
   valor,
@@ -41,6 +44,9 @@ export function CampoNumeroBr({
   const formatado = valor == null ? '' : formatarNumeroInput(valor, { inteiro });
   const [texto, setTexto] = useState(formatado);
   const [focado, setFocado] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const textoRef = useRef(texto);
+  textoRef.current = texto;
 
   useEffect(() => {
     if (!focado) setTexto(formatado);
@@ -55,8 +61,29 @@ export function CampoNumeroBr({
     onChange(inteiro ? Math.round(n) : n);
   }
 
+  const emitirRef = useRef(emitir);
+  emitirRef.current = emitir;
+
+  function publicarAgora() {
+    flushSync(() => {
+      emitirRef.current(textoRef.current);
+    });
+  }
+
+  useEffect(() => {
+    if (!focado) return;
+    function aoPonteiroFora(event: PointerEvent) {
+      const alvo = event.target;
+      if (alvo instanceof Node && inputRef.current?.contains(alvo)) return;
+      publicarAgora();
+    }
+    document.addEventListener('pointerdown', aoPonteiroFora, true);
+    return () => document.removeEventListener('pointerdown', aoPonteiroFora, true);
+  }, [focado]);
+
   return (
     <input
+      ref={inputRef}
       id={id}
       name={name}
       className={className}
@@ -77,8 +104,12 @@ export function CampoNumeroBr({
         setTexto(v);
         emitir(v);
       }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        publicarAgora();
+      }}
       onBlur={() => {
-        emitir(texto);
+        publicarAgora();
         setFocado(false);
       }}
     />
