@@ -39,7 +39,7 @@ export function FaixaRevisaoOferta({
           </button>
         </>
       ) : (
-        <p className="text-sm">Ajuste os valores confirmados e clique em Salvar oferta.</p>
+        <p className="text-sm">Ajuste os valores confirmados e clique em Salvar alterações.</p>
       )}
     </div>
   );
