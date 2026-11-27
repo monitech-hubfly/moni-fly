@@ -307,12 +307,11 @@ export function rowToSimuladorTemplateDraft(
 ): LoteamentoSimuladorTemplateDraft {
   const empty = emptySimuladorTemplateDraft();
   if (!row) return empty;
-  const entrada =
-    row.entrada_minima_loteadora ??
-    row.premissa_entrada_lote_nao_pago ??
-    row.premissa_entrada_lote_parcial;
-  const entradaDraft = premissaParaDraft(entrada);
-  const prazo = row.prazo_obra_meses || row.prazo_desembolso_sugerido || PRAZO_OBRA_MESES_PADRAO;
+  const entradaDraft = premissaParaDraft(row.entrada_minima_loteadora);
+  const prazo =
+    row.prazo_obra_meses != null && Number(row.prazo_obra_meses) > 0
+      ? row.prazo_obra_meses
+      : PRAZO_OBRA_MESES_PADRAO;
   const jurosFracao = normalizarTaxaMensalFracao(row.taxa_juros_credito_ponte);
   return {
     nome: row.nome ?? '',
@@ -339,9 +338,7 @@ export function rowToSimuladorTemplateDraft(
     tipo_taxa_gestao: parseTipoTaxaGestao(row.tipo_taxa_gestao),
     taxa_gestao_valor:
       row.taxa_gestao_valor == null || !Number.isFinite(Number(row.taxa_gestao_valor))
-        ? parseTipoTaxaGestao(row.tipo_taxa_gestao) === 'fixo' && Number(row.pct_taxa_gestao) >= 1
-          ? numeroParaInputBr(row.pct_taxa_gestao)
-          : VALOR_TAXA_GESTAO_FIXO_PADRAO_UI
+        ? VALOR_TAXA_GESTAO_FIXO_PADRAO_UI
         : numeroParaInputBr(row.taxa_gestao_valor),
     percentual_plataforma_entrada: fracaoParaPercentualUi(row.percentual_plataforma_entrada),
     pct_lucro_loteadora: fracaoParaPercentualUi(row.pct_lucro_loteadora),
@@ -359,12 +356,8 @@ export function rowToSimuladorTemplateDraft(
 }
 
 export function mapTemplateRow(raw: Record<string, unknown>): LoteamentoSimuladorTemplateRow {
-  const prazoDesembolso = Number(raw.prazo_desembolso_sugerido ?? PRAZO_OBRA_MESES_PADRAO);
-  const prazoObraRaw = raw.prazo_obra_meses;
-  const prazoObra =
-    prazoObraRaw == null || prazoObraRaw === ''
-      ? prazoDesembolso
-      : Number(prazoObraRaw);
+  const prazoDesembolso = numOrNull(raw.prazo_desembolso_sugerido);
+  const prazoObra = numOrNull(raw.prazo_obra_meses);
   return {
     id: String(raw.id),
     kanban_card_id: raw.kanban_card_id != null ? String(raw.kanban_card_id) : null,
@@ -375,9 +368,7 @@ export function mapTemplateRow(raw: Record<string, unknown>): LoteamentoSimulado
     pct_taxa_gestao: Number(raw.pct_taxa_gestao ?? 0),
     tipo_taxa_gestao: parseTipoTaxaGestao(raw.tipo_taxa_gestao),
     taxa_gestao_valor: numOrNull(raw.taxa_gestao_valor),
-    percentual_plataforma_entrada: Number(
-      raw.percentual_plataforma_entrada ?? raw.pct_plataforma_entrada ?? 0,
-    ),
+    percentual_plataforma_entrada: Number(raw.percentual_plataforma_entrada ?? 0),
     pct_lucro_loteadora: Number(raw.pct_lucro_loteadora ?? 0),
     pct_lucro_moni: Number(raw.pct_lucro_moni ?? 0),
     pct_lucro_franqueado: Number(raw.pct_lucro_franqueado ?? 0),
@@ -390,12 +381,10 @@ export function mapTemplateRow(raw: Record<string, unknown>): LoteamentoSimulado
     taxa_juros_parcelado_mes: numOrNull(raw.taxa_juros_parcelado_mes),
     valor_lote_padrao: raw.valor_lote_padrao == null ? null : Number(raw.valor_lote_padrao),
     entrada_minima_loteadora: parsePremissaJson(raw.entrada_minima_loteadora),
-    premissa_entrada_lote_parcial: parsePremissaJson(raw.premissa_entrada_lote_parcial),
-    premissa_entrada_lote_nao_pago: parsePremissaJson(raw.premissa_entrada_lote_nao_pago),
-    prazo_obra_meses: Number.isFinite(prazoObra) ? prazoObra : PRAZO_OBRA_MESES_PADRAO,
-    prazo_desembolso_sugerido: Number.isFinite(prazoDesembolso)
-      ? prazoDesembolso
-      : PRAZO_OBRA_MESES_PADRAO,
+    premissa_entrada_lote_parcial: null,
+    premissa_entrada_lote_nao_pago: null,
+    prazo_obra_meses: prazoObra != null && prazoObra >= 0 ? prazoObra : 0,
+    prazo_desembolso_sugerido: prazoDesembolso != null && prazoDesembolso >= 0 ? prazoDesembolso : 0,
     curva_desembolso_override: raw.curva_desembolso_override ?? null,
     link_token: raw.link_token != null ? String(raw.link_token) : null,
     created_at: raw.created_at != null ? String(raw.created_at) : null,
@@ -404,8 +393,8 @@ export function mapTemplateRow(raw: Record<string, unknown>): LoteamentoSimulado
 }
 
 /**
- * Colunas antigas que o motor ainda lê se a coluna nova vier vazia.
- * A prévia e o recálculo apagam estas da linha anterior: vale o formulário.
+ * Colunas antigas. O motor não lê mais estas chaves.
+ * A prévia e o recálculo ainda as tiram da linha anterior, para não viajarem com o formulário.
  */
 export const COLUNAS_ALIAS_TEMPLATE_ANTIGO = [
   'premissa_entrada_lote_nao_pago',

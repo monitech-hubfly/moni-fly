@@ -80,6 +80,8 @@ export type TemplateConfigPublico = {
   perc_cp: number | null;
   num_meses_cp: number | null;
   itbi_percentual: number | null;
+  pct_itbi?: number | null;
+  taxa_juros_credito_ponte?: number | null;
   pct_taxa_plataforma?: number | null;
   pct_taxa_gestao?: number | null;
   tipo_taxa_gestao?: string | null;

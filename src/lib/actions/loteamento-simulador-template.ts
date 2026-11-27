@@ -372,19 +372,6 @@ function omitKeys(row: Record<string, unknown>, keys: string[]): Record<string, 
   return next;
 }
 
-function rowSemColunas545(row: Record<string, unknown>): Record<string, unknown> {
-  const {
-    prazo_obra_meses,
-    entrada_minima_loteadora,
-    ...rest
-  } = row;
-  return {
-    ...rest,
-    prazo_desembolso_sugerido: prazo_obra_meses ?? rest.prazo_desembolso_sugerido,
-    premissa_entrada_lote_nao_pago: entrada_minima_loteadora ?? null,
-  };
-}
-
 const COLUNAS_575 = ['tipo_taxa_gestao', 'taxa_gestao_valor', 'percentual_plataforma_entrada'] as const;
 
 /**
@@ -417,9 +404,7 @@ function payloadAposErroColuna(
   const col = colunaAusenteDoErro(message, payload);
   if (!col) return null;
   if ((COLUNAS_575 as readonly string[]).includes(col)) return null;
-  if (col === 'prazo_obra_meses' || col === 'entrada_minima_loteadora') {
-    return rowSemColunas545(payload);
-  }
+  if (col === 'prazo_obra_meses' || col === 'entrada_minima_loteadora') return null;
   return omitKeys(payload, [col]);
 }
 

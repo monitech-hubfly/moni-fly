@@ -129,13 +129,8 @@ function parseTemplate(raw: unknown): TemplateConfigPublico | null {
           ? 'total'
           : 'mes_a_mes',
     percentual_plataforma_entrada:
-      r.percentual_plataforma_entrada != null
-        ? Number(r.percentual_plataforma_entrada)
-        : r.pct_plataforma_entrada != null
-          ? Number(r.pct_plataforma_entrada)
-          : null,
-    pct_plataforma_entrada:
-      r.pct_plataforma_entrada != null ? Number(r.pct_plataforma_entrada) : null,
+      r.percentual_plataforma_entrada != null ? Number(r.percentual_plataforma_entrada) : null,
+    pct_plataforma_entrada: null,
     pct_impostos: r.pct_impostos != null ? Number(r.pct_impostos) : null,
     pct_impostos_recursos_proprios:
       r.pct_impostos_recursos_proprios != null ? Number(r.pct_impostos_recursos_proprios) : null,
@@ -210,6 +205,41 @@ async function carregarLotesDaPlanilha(
 function jsonValorNumerico(raw: unknown): number | null {
   if (raw == null || typeof raw !== 'object') return null;
   return numOrNull((raw as { valor?: unknown }).valor);
+}
+
+/**
+ * A jornada pública recebe da RPC alguns nomes antigos já preenchidos com a coluna nova
+ * (`itbi_percentual` = `pct_itbi`, `perc_cp` = `taxa_juros_credito_ponte`,
+ * `perc_entrada_sugerida` = premissa parcial). Aqui a coluna nova fica por cima
+ * e a premissa deixa de entrar na entrada. A RPC não é alterada.
+ * `perc_parcela_mensal` não entra nesta função.
+ */
+function colunasNovasDoTemplate(
+  base: TemplateConfigPublico,
+  row: Record<string, unknown> | null,
+): TemplateConfigPublico {
+  const itbi = row ? numOrNull(row.pct_itbi) : numOrNull(base.pct_itbi ?? base.itbi_percentual);
+  const juros = row
+    ? numOrNull(row.taxa_juros_credito_ponte)
+    : numOrNull(base.taxa_juros_credito_ponte ?? base.perc_cp);
+  const plataforma = row
+    ? numOrNull(row.percentual_plataforma_entrada)
+    : numOrNull(base.percentual_plataforma_entrada);
+  const prazo = row ? numOrNull(row.prazo_obra_meses) : numOrNull(base.prazo_obra_meses);
+  return {
+    ...base,
+    perc_entrada_minima: row
+      ? jsonValorNumerico(row.entrada_minima_loteadora)
+      : base.perc_entrada_minima,
+    perc_entrada_sugerida: null,
+    pct_plataforma_entrada: null,
+    percentual_plataforma_entrada: plataforma,
+    pct_itbi: itbi ?? 0,
+    itbi_percentual: itbi ?? 0,
+    taxa_juros_credito_ponte: juros ?? 0,
+    perc_cp: juros ?? 0,
+    prazo_obra_meses: prazo ?? 0,
+  };
 }
 
 /**
@@ -351,11 +381,11 @@ async function enriquecerOfertasETemplate(
     const parsed = parseTemplate({
       ...r,
       perc_entrada_minima: jsonValorNumerico(r.entrada_minima_loteadora),
-      perc_entrada_sugerida: jsonValorNumerico(r.premissa_entrada_lote_parcial),
+      perc_entrada_sugerida: null,
       perc_parcela_mensal: jsonValorNumerico(r.premissa_entrada_lote_nao_pago),
       perc_cp: r.taxa_juros_credito_ponte,
       num_meses_cp: r.prazo_desembolso_sugerido,
-      itbi_percentual: r.pct_itbi ?? r.itbi_percentual,
+      itbi_percentual: r.pct_itbi,
     });
     if (parsed) {
       if (!template) {
@@ -380,12 +410,15 @@ async function enriquecerOfertasETemplate(
           taxa_gestao_valor: template.taxa_gestao_valor ?? parsed.taxa_gestao_valor,
           percentual_plataforma_entrada:
             template.percentual_plataforma_entrada ?? parsed.percentual_plataforma_entrada,
-          pct_plataforma_entrada:
-            template.pct_plataforma_entrada ?? parsed.pct_plataforma_entrada,
+          pct_plataforma_entrada: null,
           tipo_juros_cp: template.tipo_juros_cp ?? parsed.tipo_juros_cp,
         };
       }
     }
+  }
+
+  if (templateEnriquecido) {
+    templateEnriquecido = colunasNovasDoTemplate(templateEnriquecido, templateRow);
   }
 
   return {

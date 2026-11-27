@@ -1,8 +1,9 @@
 import type { TemplateConfig } from '@/lib/simulador/calcular-oferta';
 
 /**
- * Fonte de template para o engine: RPC da jornada pública ou row do banco (Helenna).
- * Aceita os dois formatos de nome de campo.
+ * Fonte de template para o engine: linha do banco ou objeto público da jornada.
+ * Só entram as colunas novas. `perc_entrada_minima` continua porque a jornada
+ * pública manda o valor de `entrada_minima_loteadora` nesse nome, sem o json.
  */
 export type TemplateFonteEngine = {
   pct_itbi?: number | null;
@@ -58,10 +59,7 @@ function tipoJurosCp(raw: unknown): 'mes_a_mes' | 'total' {
 function montarEntradaMinima(
   tpl: TemplateFonteEngine,
 ): TemplateConfig['entrada_minima_loteadora'] {
-  const json =
-    tpl.entrada_minima_loteadora ??
-    tpl.premissa_entrada_lote_nao_pago ??
-    tpl.premissa_entrada_lote_parcial;
+  const json = tpl.entrada_minima_loteadora;
   if (json && typeof json === 'object') {
     const tipoRaw = String(json.tipo ?? '').trim().toLowerCase();
     if (tipoRaw === 'percentual' || tipoRaw === 'valor_fixo' || tipoRaw === 'fixo') {
@@ -72,7 +70,7 @@ function montarEntradaMinima(
       };
     }
   }
-  const perc = tpl.perc_entrada_minima ?? tpl.perc_entrada_sugerida;
+  const perc = tpl.perc_entrada_minima;
   if (perc == null) return null;
   return { tipo: 'percentual', valor: fracaoOuZero(perc) };
 }
@@ -108,24 +106,22 @@ export function montarTemplateParaEngine(
 
   const tipoGestao = tipoTaxaGestao(tpl.tipo_taxa_gestao);
   return {
-    percentual_itbi: fracaoOuZero(tpl.pct_itbi ?? tpl.itbi_percentual),
+    percentual_itbi: fracaoOuZero(tpl.pct_itbi),
     percentual_impostos: fracaoOuZero(tpl.pct_impostos),
     percentual_impostos_recursos_proprios: fracaoOuZero(tpl.pct_impostos_recursos_proprios),
     percentual_taxa_plataforma: fracaoOuZero(tpl.pct_taxa_plataforma),
     percentual_taxa_gestao:
       tipoGestao === 'fixo'
-        ? (num(tpl.taxa_gestao_valor) ?? num(tpl.pct_taxa_gestao) ?? 0)
+        ? (num(tpl.taxa_gestao_valor) ?? 0)
         : fracaoOuZero(tpl.pct_taxa_gestao),
     tipo_taxa_gestao: tipoGestao,
-    percentual_plataforma_entrada: fracaoOuZero(
-      tpl.percentual_plataforma_entrada ?? tpl.pct_plataforma_entrada,
-    ),
+    percentual_plataforma_entrada: fracaoOuZero(tpl.percentual_plataforma_entrada),
     percentual_lucro_loteadora: fracaoOuZero(tpl.pct_lucro_loteadora),
     percentual_lucro_moni: fracaoOuZero(tpl.pct_lucro_moni),
     percentual_lucro_franqueado: fracaoOuZero(tpl.pct_lucro_franqueado),
     percentual_comissao_corretor: fracaoOuZero(tpl.pct_comissao_corretor),
-    prazo_obra_meses: num(tpl.prazo_obra_meses) ?? num(tpl.prazo_desembolso_sugerido) ?? 0,
-    taxa_juros_credito_ponte: fracaoOuZero(tpl.taxa_juros_credito_ponte ?? tpl.perc_cp),
+    prazo_obra_meses: num(tpl.prazo_obra_meses) ?? 0,
+    taxa_juros_credito_ponte: fracaoOuZero(tpl.taxa_juros_credito_ponte),
     tipo_juros_cp: tipoJurosCp(tpl.tipo_juros_cp ?? 'mes_a_mes'),
     taxa_juros_parcelado_mes: fracaoOuZero(tpl.taxa_juros_parcelado_mes),
     taxa_juros_financiamento_anual: fracaoOuZero(tpl.taxa_juros_financiamento_anual),

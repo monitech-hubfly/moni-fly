@@ -14,6 +14,8 @@ import {
   rowToSimuladorTemplateDraft,
   valoresDoRascunhoTemplate,
 } from '../src/lib/loteamento-simulador-template';
+import { lerFotoTemplateUsado } from '../src/lib/simulador/foto-template-usado';
+import type { TemplateConfig } from '../src/lib/simulador/calcular-oferta';
 import { marcarResultadoRevisao } from '../src/lib/simulador/revisao-oferta';
 import {
   motivosTravaComLinha,
@@ -167,6 +169,154 @@ if (semEntrada.ok) {
     `herdou ${JSON.stringify(engineVazio.entrada_minima_loteadora)}`,
   );
 }
+
+const ofertaIgual = {
+  valor_lote: 400_000,
+  valor_casa: 350_000,
+  valor_customizacao: 0,
+  valor_acoplamento: 0,
+  valor_ja_pago: 0,
+  prazo_meses: 24,
+  parcela_mensal: 8_000,
+  renda_cliente: 20_000,
+  prazo_financiamento_anos: 30,
+  taxa_financiamento_anual: 0.1,
+};
+
+function numerosDaOferta(tpl: TemplateConfig) {
+  const r = calcularOferta(tpl, ofertaIgual);
+  return { vte: r.vte_avista, entrada: entradaMinimaOferta(r) };
+}
+
+function superficiesDoTemplate(row: Record<string, unknown>) {
+  const mapeada = mapTemplateRow(row);
+  const previa = linhaDoTemplateComRascunho(row, {
+    pct_itbi: row.pct_itbi ?? 0,
+    pct_impostos: row.pct_impostos ?? 0,
+    pct_impostos_recursos_proprios: row.pct_impostos_recursos_proprios ?? 0,
+    pct_taxa_plataforma: row.pct_taxa_plataforma ?? 0,
+    pct_taxa_gestao: row.pct_taxa_gestao ?? 0,
+    tipo_taxa_gestao: row.tipo_taxa_gestao ?? 'percentual',
+    taxa_gestao_valor: row.taxa_gestao_valor ?? null,
+    percentual_plataforma_entrada: row.percentual_plataforma_entrada ?? 0,
+    pct_lucro_loteadora: row.pct_lucro_loteadora ?? 0,
+    pct_lucro_moni: row.pct_lucro_moni ?? 0,
+    pct_lucro_franqueado: row.pct_lucro_franqueado ?? 0,
+    pct_comissao_corretor: row.pct_comissao_corretor ?? 0,
+    taxa_juros_credito_ponte: row.taxa_juros_credito_ponte ?? 0,
+    tipo_juros_cp: row.tipo_juros_cp ?? 'mes_a_mes',
+    taxa_juros_financiamento_anual: row.taxa_juros_financiamento_anual ?? 0.1,
+    taxa_juros_parcelado_mes: row.taxa_juros_parcelado_mes ?? 0,
+    entrada_minima_loteadora: row.entrada_minima_loteadora ?? null,
+    prazo_obra_meses: row.prazo_obra_meses ?? 0,
+  });
+  const foto = lerFotoTemplateUsado({
+    template_usado: { gravado_em: '2026-01-01T00:00:00.000Z', template: row },
+  });
+  return {
+    previa: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(previa))),
+    recalculo: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(row))),
+    trava: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(row))),
+    calculadora: numerosDaOferta(montarTemplateParaEngine(mapeada)),
+    step2: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(row))),
+    step5: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(row))),
+    foto: numerosDaOferta(foto?.template ?? montarTemplateParaEngine(null)),
+    publico: numerosDaOferta(montarTemplateParaEngine(mapTemplateRow(row))),
+  };
+}
+
+function mesmosNumeros(
+  nome: string,
+  superficies: Record<string, { vte: number; entrada: number }>,
+) {
+  const pares = Object.entries(superficies);
+  const primeiro = pares[0]?.[1];
+  if (!primeiro) {
+    checar(nome, false, 'sem superfície');
+    return;
+  }
+  for (const [superficie, valor] of pares) {
+    checar(
+      `${nome}.${superficie}`,
+      Math.abs(valor.vte - primeiro.vte) < 0.02 && Math.abs(valor.entrada - primeiro.entrada) < 0.02,
+      `${superficie} à vista ${valor.vte} entrada ${valor.entrada}; referência ${primeiro.vte} / ${primeiro.entrada}`,
+    );
+  }
+}
+
+const soColunaAntiga: Record<string, unknown> = {
+  ...linhaAntiga,
+  id: 'template-so-antiga',
+  entrada_minima_loteadora: null,
+  percentual_plataforma_entrada: null,
+  pct_itbi: null,
+  taxa_juros_credito_ponte: null,
+  prazo_obra_meses: null,
+  taxa_gestao_valor: null,
+  tipo_taxa_gestao: 'fixo',
+  pct_taxa_gestao: 80000,
+  pct_plataforma_entrada: 0.8,
+  itbi_percentual: 0.2,
+  perc_cp: 0.09,
+  perc_entrada_minima: null,
+  perc_entrada_sugerida: 0.99,
+  premissa_entrada_lote_nao_pago: { tipo: 'percentual', valor: 0.99 },
+  premissa_entrada_lote_parcial: { tipo: 'percentual', valor: 0.99 },
+  prazo_desembolso_sugerido: 36,
+};
+
+const semColunasAntigas: Record<string, unknown> = { ...soColunaAntiga };
+delete semColunasAntigas.pct_plataforma_entrada;
+delete semColunasAntigas.itbi_percentual;
+delete semColunasAntigas.perc_cp;
+delete semColunasAntigas.perc_entrada_sugerida;
+delete semColunasAntigas.premissa_entrada_lote_nao_pago;
+delete semColunasAntigas.premissa_entrada_lote_parcial;
+delete semColunasAntigas.prazo_desembolso_sugerido;
+
+const comNovaEAntiga: Record<string, unknown> = {
+  ...linhaAntiga,
+  id: 'template-nova-e-antiga',
+  entrada_minima_loteadora: { tipo: 'percentual', valor: 0.1 },
+  percentual_plataforma_entrada: 0.05,
+  premissa_entrada_lote_nao_pago: { tipo: 'percentual', valor: 0.99 },
+  premissa_entrada_lote_parcial: { tipo: 'percentual', valor: 0.99 },
+  pct_plataforma_entrada: 0.8,
+  prazo_desembolso_sugerido: 36,
+};
+
+const medidasAntigas = superficiesDoTemplate(soColunaAntiga);
+const medidasLimpas = superficiesDoTemplate(semColunasAntigas);
+const medidasNovas = superficiesDoTemplate(comNovaEAntiga);
+mesmosNumeros('so-antiga', medidasAntigas);
+mesmosNumeros('nova-e-antiga', medidasNovas);
+checar(
+  'so-antiga-igual-sem-coluna-antiga',
+  Math.abs(medidasAntigas.previa.vte - medidasLimpas.previa.vte) < 0.02 &&
+    Math.abs(medidasAntigas.previa.entrada - medidasLimpas.previa.entrada) < 0.02,
+  `com coluna antiga ${medidasAntigas.previa.vte}/${medidasAntigas.previa.entrada}; sem ela ${medidasLimpas.previa.vte}/${medidasLimpas.previa.entrada}`,
+);
+
+const engineSoAntiga = montarTemplateParaEngine(mapTemplateRow(soColunaAntiga));
+checar('so-antiga.entrada-vazia', engineSoAntiga.entrada_minima_loteadora == null, JSON.stringify(engineSoAntiga.entrada_minima_loteadora));
+checar('so-antiga.plataforma-zero', engineSoAntiga.percentual_plataforma_entrada === 0, String(engineSoAntiga.percentual_plataforma_entrada));
+checar('so-antiga.itbi-zero', engineSoAntiga.percentual_itbi === 0, String(engineSoAntiga.percentual_itbi));
+checar('so-antiga.juros-zero', engineSoAntiga.taxa_juros_credito_ponte === 0, String(engineSoAntiga.taxa_juros_credito_ponte));
+checar('so-antiga.prazo-zero', engineSoAntiga.prazo_obra_meses === 0, String(engineSoAntiga.prazo_obra_meses));
+checar('so-antiga.gestao-zero', engineSoAntiga.tipo_taxa_gestao === 'fixo' && engineSoAntiga.percentual_taxa_gestao === 0, String(engineSoAntiga.percentual_taxa_gestao));
+
+const engineNova = montarTemplateParaEngine(mapTemplateRow(comNovaEAntiga));
+checar(
+  'nova.entrada-10',
+  engineNova.entrada_minima_loteadora?.tipo === 'percentual' &&
+    Math.abs((engineNova.entrada_minima_loteadora?.valor ?? 0) - 0.1) < 1e-9,
+  JSON.stringify(engineNova.entrada_minima_loteadora),
+);
+checar(
+  'formulario-nao-mostra-premissa',
+  rowToSimuladorTemplateDraft(mapTemplateRow(soColunaAntiga)).entrada_minima_valor === '',
+  rowToSimuladorTemplateDraft(mapTemplateRow(soColunaAntiga)).entrada_minima_valor,
+);
 
 console.log(falhas.length === 0 ? 'Prévia do template: ok' : `Falhas: ${falhas.length}`);
 for (const item of falhas) console.log(item);

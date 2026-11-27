@@ -71,7 +71,7 @@ function baseFonte(extra: Partial<TemplateFonteEngine> = {}): TemplateFonteEngin
     pct_itbi: 0.03,
     pct_impostos: 0.06,
     pct_taxa_plataforma: 0.08,
-    pct_plataforma_entrada: 0.5,
+    percentual_plataforma_entrada: 0.5,
     pct_taxa_gestao: 0.07,
     tipo_taxa_gestao: 'percentual',
     pct_lucro_loteadora: 0,
@@ -358,7 +358,7 @@ for (let i = 0; i < COMBINACOES; i += 1) {
     pct_itbi: entre(0.02, 0.04),
     pct_impostos: entre(0.04, 0.08),
     pct_taxa_plataforma: entre(0.04, 0.1),
-    pct_plataforma_entrada: escolha([0, 0.25, 0.5, 1]),
+    percentual_plataforma_entrada: escolha([0, 0.25, 0.5, 1]),
     pct_taxa_gestao: entre(0.04, 0.1),
     pct_lucro_loteadora: entre(0, 0.05),
     pct_lucro_moni: entre(0.05, 0.15),
@@ -753,7 +753,7 @@ function valorCampo(aplicado: ReguasAplicadas, campo: CampoReguaRp): number {
 const tpl52 = templateDe(
   baseFonte({
     pct_taxa_plataforma: 0.08,
-    pct_plataforma_entrada: 0.1,
+    percentual_plataforma_entrada: 0.1,
     pct_taxa_gestao: 0.07,
     pct_lucro_loteadora: 0,
     pct_lucro_moni: 0.1,
