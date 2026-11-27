@@ -45,6 +45,7 @@ import { motivosTravaComLinha, type CamposTravaOferta } from '@/lib/simulador/tr
 import { montarFotoTemplateUsado, type FotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
 import {
   ajustarConfirmadosParaMinimos,
+  inputsAposAjusteMinimos,
   textoMudancaAjuste,
 } from '@/lib/simulador/ajuste-oferta-minimos';
 import {
@@ -998,20 +999,16 @@ async function recalcularOfertasHelenna(
         row.inputs && typeof row.inputs === 'object' && !Array.isArray(row.inputs)
           ? (row.inputs as Record<string, unknown>)
           : {};
-      const inputs = {
+      const inputsBase = {
         ...inputsAtuais,
         vte_avista: calc.vte_avista,
         entrada_sugerida: calc.entrada_sugerida,
         parcela_mensal_sugerida: calc.parcela_mensal_usada,
         parcela_unica_sugerida: calc.parcela_unica_sugerida,
         prazo_total_meses: calc.quantidade_parcelas_total,
-        ...(plano && plano.aplicar
-          ? {
-              entrada_confirmada: camposGravados.entradaConfirmada,
-              parcela_unica_confirmada: camposGravados.parcelaUnicaConfirmada,
-            }
-          : {}),
       };
+      const inputs =
+        plano && plano.aplicar ? inputsAposAjusteMinimos(inputsBase, camposGravados) : inputsBase;
       const resultado = {
         vte_avista: calc.vte_avista,
         entrada_sugerida: calc.entrada_sugerida,

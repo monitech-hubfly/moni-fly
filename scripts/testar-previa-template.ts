@@ -15,6 +15,7 @@ import {
 } from '../src/lib/simulador/calcular-oferta';
 import {
   ajustarConfirmadosParaMinimos,
+  inputsAposAjusteMinimos,
   textoMudancaAjuste,
 } from '../src/lib/simulador/ajuste-oferta-minimos';
 import { montarTemplateParaEngine } from '../src/lib/simulador/montar-template-jornada';
@@ -22,8 +23,10 @@ import {
   MENSAGEM_PREENCHA_TEMPLATE,
   chavesVaziasDoRascunhoTemplate,
   linhaDoTemplateComRascunho,
+  mapSimulacaoRow,
   mapTemplateRow,
   nomeGravadoDoTemplate,
+  valoresImobDaSimulacao,
   rowToSimuladorTemplateDraft,
   valoresDoRascunhoTemplate,
 } from '../src/lib/loteamento-simulador-template';
@@ -532,6 +535,62 @@ checar(
   aindaQuebra.aplicar ? 'ajustou mesmo quebrando a trava' : aindaQuebra.motivo,
 );
 checar('ajuste-trava-nao-mexe-na-mensal', baseAjuste.mensalConfirmada === 8_000, String(baseAjuste.mensalConfirmada));
+
+if (duasBaixas.aplicar) {
+  const rowComoSalvarOferta: Record<string, unknown> = {
+    id: 'gal',
+    nome: 'Gal',
+    inputs: {
+      nome: 'Gal',
+      empreendimento_id: 'emp-1',
+      entrada_confirmada: 1,
+      parcela_unica_confirmada: 1,
+      parcela_mensal_confirmada: 8_000,
+    },
+    entrada_confirmada: 50,
+    parcela_unica_confirmada: 50,
+    parcela_mensal_confirmada: 1,
+  };
+  const inputsGravados = inputsAposAjusteMinimos(
+    rowComoSalvarOferta.inputs as Record<string, unknown>,
+    duasBaixas.campos,
+  );
+  const rowDepois = { ...rowComoSalvarOferta, inputs: inputsGravados };
+  checar(
+    'ajuste-grava-so-em-inputs',
+    inputsGravados.entrada_confirmada === entradaMinimaAjuste &&
+      inputsGravados.parcela_unica_confirmada === unicaDepoisDaEntrada &&
+      inputsGravados.parcela_mensal_confirmada === 8_000 &&
+      rowDepois.entrada_confirmada === 50 &&
+      rowDepois.parcela_unica_confirmada === 50 &&
+      rowDepois.parcela_mensal_confirmada === 1,
+    JSON.stringify({ inputs: inputsGravados, colunas: {
+      entrada: rowDepois.entrada_confirmada,
+      unica: rowDepois.parcela_unica_confirmada,
+      mensal: rowDepois.parcela_mensal_confirmada,
+    } }),
+  );
+  const lidaNaTela = mapSimulacaoRow(rowDepois);
+  checar(
+    'ajuste-tela-e-proximo-recalculo',
+    lidaNaTela.entrada_confirmada === entradaMinimaAjuste &&
+      lidaNaTela.parcela_unica_confirmada === unicaDepoisDaEntrada &&
+      lidaNaTela.parcela_mensal_confirmada === 8_000,
+    JSON.stringify({
+      entrada: lidaNaTela.entrada_confirmada,
+      unica: lidaNaTela.parcela_unica_confirmada,
+      mensal: lidaNaTela.parcela_mensal_confirmada,
+    }),
+  );
+  const espelho = valoresImobDaSimulacao(lidaNaTela);
+  checar(
+    'ajuste-espelho-imob',
+    espelho.entrada === entradaMinimaAjuste &&
+      espelho.parcela_unica === unicaDepoisDaEntrada &&
+      espelho.parcelas_mensais === 8_000,
+    JSON.stringify(espelho),
+  );
+}
 
 console.log(falhas.length === 0 ? 'Prévia do template: ok' : `Falhas: ${falhas.length}`);
 for (const item of falhas) console.log(item);

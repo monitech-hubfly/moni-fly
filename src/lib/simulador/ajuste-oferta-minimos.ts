@@ -97,6 +97,22 @@ export function ajustarConfirmadosParaMinimos(
   return { aplicar: true, campos, mudancas };
 }
 
+/**
+ * Mesmo destino do "Salvar oferta": `inputs.entrada_confirmada` e
+ * `inputs.parcela_unica_confirmada`. Não grava as colunas da tabela.
+ * Não reescreve `parcela_mensal_confirmada`.
+ */
+export function inputsAposAjusteMinimos(
+  inputsAtuais: Record<string, unknown>,
+  campos: CamposTravaOferta,
+): Record<string, unknown> {
+  return {
+    ...inputsAtuais,
+    entrada_confirmada: campos.entradaConfirmada,
+    parcela_unica_confirmada: campos.parcelaUnicaConfirmada,
+  };
+}
+
 export function textoMudancaAjuste(nome: string, mudancas: readonly MudancaAjuste[]): string {
   const partes = mudancas.map((mudanca) => {
     const rotulo = mudanca.campo === 'entrada' ? 'entrada' : 'parcela única';
