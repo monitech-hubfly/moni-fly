@@ -6,7 +6,17 @@
  * passagem, e o recálculo marca a oferta com a linha gravada — mesmo que a
  * leitura devolvida pelo banco ainda seja a linha antiga.
  */
-import { calcularOferta, entradaMinimaOferta } from '../src/lib/simulador/calcular-oferta';
+import {
+  calcularOferta,
+  calcularParcelaUnicaMinimaConfirmada,
+  entradaMinimaOferta,
+  mensagemJaPagoAcimaDoLote,
+  type OfertaConfig,
+} from '../src/lib/simulador/calcular-oferta';
+import {
+  ajustarConfirmadosParaMinimos,
+  textoMudancaAjuste,
+} from '../src/lib/simulador/ajuste-oferta-minimos';
 import { montarTemplateParaEngine } from '../src/lib/simulador/montar-template-jornada';
 import {
   MENSAGEM_PREENCHA_TEMPLATE,
@@ -427,6 +437,101 @@ checar(
     ofertaSemEmpreendimento.resultado.motivo_revisao === 'já marcada',
   'a linha da oferta sem empreendimento foi alterada no teste',
 );
+
+const engineAjuste = montarTemplateParaEngine(mapTemplateRow(linhaAntiga));
+const ofertaAjuste: OfertaConfig = {
+  valor_lote: 400_000,
+  valor_casa: 350_000,
+  valor_customizacao: 0,
+  valor_acoplamento: 0,
+  valor_ja_pago: 0,
+  prazo_meses: 24,
+  parcela_mensal: 8_000,
+  renda_cliente: 20_000,
+  prazo_financiamento_anos: 30,
+  taxa_financiamento_anual: 0.1,
+};
+const entradaMinimaAjuste = entradaMinimaOferta(calcularOferta(engineAjuste, ofertaAjuste));
+const unicaDepoisDaEntrada = calcularParcelaUnicaMinimaConfirmada(
+  engineAjuste,
+  ofertaAjuste,
+  entradaMinimaAjuste,
+  8_000,
+);
+const baseAjuste: CamposTravaOferta = {
+  valorLote: 400_000,
+  valorCasa: 350_000,
+  valorCustomizacao: 0,
+  valorAcoplamento: 0,
+  valorJaPago: 0,
+  prazoTotalMeses: 31,
+  parcelaMensalBase: 8_000,
+  renda: 20_000,
+  prazoFinanciamentoAnos: 30,
+  taxaFinanciamentoAnual: 0.1,
+  entradaConfirmada: 1,
+  mensalConfirmada: 8_000,
+  parcelaUnicaConfirmada: 1,
+};
+const duasBaixas = ajustarConfirmadosParaMinimos(linhaAntiga, baseAjuste);
+checar(
+  'ajuste-duas-aplica',
+  duasBaixas.aplicar,
+  duasBaixas.aplicar ? 'ok' : duasBaixas.motivo,
+);
+if (duasBaixas.aplicar) {
+  checar(
+    'ajuste-entrada-igual-minima',
+    duasBaixas.campos.entradaConfirmada === entradaMinimaAjuste,
+    `entrada ${String(duasBaixas.campos.entradaConfirmada)} mínima ${entradaMinimaAjuste}`,
+  );
+  checar(
+    'ajuste-unica-depois-da-entrada',
+    duasBaixas.campos.parcelaUnicaConfirmada === unicaDepoisDaEntrada,
+    `única ${String(duasBaixas.campos.parcelaUnicaConfirmada)} mínimo ${unicaDepoisDaEntrada}`,
+  );
+  checar(
+    'ajuste-duas-mensal',
+    duasBaixas.campos.mensalConfirmada === 8_000,
+    String(duasBaixas.campos.mensalConfirmada),
+  );
+  const textoDuas = textoMudancaAjuste('Gal', duasBaixas.mudancas);
+  checar(
+    'ajuste-duas-texto',
+    textoDuas.startsWith('Gal: entrada ') && textoDuas.includes('; parcela única '),
+    textoDuas,
+  );
+}
+const soEntrada = ajustarConfirmadosParaMinimos(linhaAntiga, {
+  ...baseAjuste,
+  parcelaUnicaConfirmada: unicaDepoisDaEntrada + 1_000,
+});
+checar(
+  'ajuste-so-entrada-aplica',
+  soEntrada.aplicar,
+  soEntrada.aplicar ? 'ok' : soEntrada.motivo,
+);
+if (soEntrada.aplicar) {
+  checar(
+    'ajuste-so-entrada-muda-entrada',
+    soEntrada.mudancas.length === 1 &&
+      soEntrada.mudancas[0]?.campo === 'entrada' &&
+      soEntrada.campos.entradaConfirmada === entradaMinimaAjuste &&
+      soEntrada.campos.parcelaUnicaConfirmada === unicaDepoisDaEntrada + 1_000 &&
+      soEntrada.campos.mensalConfirmada === 8_000,
+    JSON.stringify(soEntrada.mudancas),
+  );
+}
+const aindaQuebra = ajustarConfirmadosParaMinimos(linhaAntiga, {
+  ...baseAjuste,
+  valorJaPago: 400_100,
+});
+checar(
+  'ajuste-trava-fica-em-revisao',
+  !aindaQuebra.aplicar && aindaQuebra.aplicar === false && aindaQuebra.motivo.includes(mensagemJaPagoAcimaDoLote()),
+  aindaQuebra.aplicar ? 'ajustou mesmo quebrando a trava' : aindaQuebra.motivo,
+);
+checar('ajuste-trava-nao-mexe-na-mensal', baseAjuste.mensalConfirmada === 8_000, String(baseAjuste.mensalConfirmada));
 
 console.log(falhas.length === 0 ? 'Prévia do template: ok' : `Falhas: ${falhas.length}`);
 for (const item of falhas) console.log(item);

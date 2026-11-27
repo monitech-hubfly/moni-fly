@@ -100,9 +100,12 @@ export function idsEmpreendimentoImobDoCard(
 
 export type OfertaEmRevisao = { id: string; nome: string; motivo: string };
 
+export type OfertaAjustada = { id: string; nome: string; texto: string };
+
 export type ResumoRecalculoOfertas = {
   atualizadas: number;
   revisao: OfertaEmRevisao[];
+  ajustadas: OfertaAjustada[];
   erros: { nome: string }[];
 };
 
@@ -137,11 +140,15 @@ export function mensagemResumoRecalculo(
   recalculadas: number,
   revisao: OfertaEmRevisao[],
   erros: { nome: string }[],
+  ajustadas: OfertaAjustada[] = [],
 ): string | null {
-  if (recalculadas === 0 && revisao.length === 0 && erros.length === 0) return null;
+  if (recalculadas === 0 && revisao.length === 0 && erros.length === 0 && ajustadas.length === 0) {
+    return null;
+  }
   const linhas: string[] = [];
   const atualizadas = textoOfertasAtualizadas(recalculadas);
   if (atualizadas) linhas.push(atualizadas);
+  for (const item of ajustadas) linhas.push(item.texto);
   if (revisao.length > 0) {
     linhas.push(textoListaRevisaoResumo(revisao.length));
     for (const item of revisao) {

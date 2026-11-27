@@ -100,6 +100,7 @@ export function SimuladorTemplateForm({
     slug: string;
     revisao: OfertaEmRevisao[];
   } | null>(null);
+  const [marcadasPrevia, setMarcadasPrevia] = useState<string[]>([]);
   const [resumo, setResumo] = useState<ResumoRecalculoOfertas | null>(null);
   const [copiadoMoni, setCopiadoMoni] = useState(false);
 
@@ -150,11 +151,15 @@ export function SimuladorTemplateForm({
     else setErro(error);
   }
 
-  async function persistirTemplate(snapshot: LoteamentoSimuladorTemplateDraft, slugSnapshot: string) {
+  async function persistirTemplate(
+    snapshot: LoteamentoSimuladorTemplateDraft,
+    slugSnapshot: string,
+    idsAjustar: string[] = [],
+  ) {
     setSalvando(true);
     setErro(null);
     setMensagem(null);
-    const res = await salvarSimuladorTemplateDoCard(cardId, snapshot, slugSnapshot);
+    const res = await salvarSimuladorTemplateDoCard(cardId, snapshot, slugSnapshot, idsAjustar);
     if (!res.ok) {
       aplicarErroSalvar(res.error);
       setPrevia(null);
@@ -176,7 +181,10 @@ export function SimuladorTemplateForm({
     setPageAtiva(res.pageAtiva === true);
     setLinkMoni(res.linkMoni);
     setPrevia(null);
-    if (res.resumo && (res.resumo.revisao.length > 0 || res.resumo.erros.length > 0)) {
+    if (
+      res.resumo &&
+      (res.resumo.revisao.length > 0 || res.resumo.erros.length > 0 || res.resumo.ajustadas.length > 0)
+    ) {
       setResumo(res.resumo);
       setMensagem(null);
     } else {
@@ -208,6 +216,7 @@ export function SimuladorTemplateForm({
     }
     if (prev.revisao.length > 0) {
       setPrevia({ draft: snapshot, slug: slugSnapshot, revisao: prev.revisao });
+      setMarcadasPrevia(prev.revisao.map((item) => item.id));
       setSalvando(false);
       return;
     }
@@ -216,7 +225,7 @@ export function SimuladorTemplateForm({
 
   async function confirmarPrevia() {
     if (!previa || salvando) return;
-    await persistirTemplate(previa.draft, previa.slug);
+    await persistirTemplate(previa.draft, previa.slug, marcadasPrevia);
   }
 
   async function copiarLinkMoni() {
@@ -691,7 +700,14 @@ export function SimuladorTemplateForm({
         <p className="text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
           {textoPreviaRevisao(previa.revisao.length)}
         </p>
-        <ListaOfertasRevisao itens={previa.revisao} />
+        <ListaSelecaoOfertas
+          itens={previa.revisao}
+          marcadas={marcadasPrevia}
+          onMarcadas={setMarcadasPrevia}
+        />
+        <p className="mt-3 text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
+          As ofertas marcadas serão ajustadas para os novos valores mínimos ao salvar. As desmarcadas ficam &apos;Precisa de revisão&apos;.
+        </p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
           <BotaoJanela
             tipo="secundario"
@@ -717,8 +733,21 @@ export function SimuladorTemplateForm({
             {linhaAtualizadas}
           </p>
         ) : null}
+        {resumo.ajustadas.length > 0 ? (
+          <ul className={linhaAtualizadas ? 'mt-3 flex flex-col gap-2' : 'flex flex-col gap-2'}>
+            {resumo.ajustadas.map((item) => (
+              <li
+                key={item.id}
+                className="text-sm"
+                style={{ color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' }}
+              >
+                {item.texto}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {resumo.revisao.length > 0 ? (
-          <div className={linhaAtualizadas ? 'mt-4' : undefined}>
+          <div className={linhaAtualizadas || resumo.ajustadas.length > 0 ? 'mt-4' : undefined}>
             <p className="text-sm" style={{ color: 'var(--moni-text-secondary)', fontFamily: 'var(--moni-font-sans)' }}>
               {textoListaRevisaoResumo(resumo.revisao.length)}
             </p>
@@ -938,6 +967,66 @@ function BotaoJanela({
     >
       {children}
     </button>
+  );
+}
+
+function ListaSelecaoOfertas({
+  itens,
+  marcadas,
+  onMarcadas,
+}: {
+  itens: OfertaEmRevisao[];
+  marcadas: string[];
+  onMarcadas: (ids: string[]) => void;
+}) {
+  const todas = itens.length > 0 && itens.every((item) => marcadas.includes(item.id));
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      <label className="flex min-h-[44px] items-center gap-2 text-sm" style={{ fontFamily: 'var(--moni-font-sans)' }}>
+        <input
+          type="checkbox"
+          checked={todas}
+          onChange={() => onMarcadas(todas ? [] : itens.map((item) => item.id))}
+          style={{ accentColor: 'var(--moni-navy-800)' }}
+        />
+        Selecionar todas
+      </label>
+      <ul className="flex flex-col gap-2">
+        {itens.map((item) => (
+          <li key={item.id}>
+            <label
+              className="flex min-h-[44px] items-start gap-2 p-3 text-sm"
+              style={{
+                borderRadius: 'var(--moni-radius-md)',
+                border: 'var(--moni-border-width) solid var(--moni-border-default)',
+                fontFamily: 'var(--moni-font-sans)',
+                color: 'var(--moni-text-primary)',
+              }}
+            >
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={marcadas.includes(item.id)}
+                onChange={() =>
+                  onMarcadas(
+                    marcadas.includes(item.id)
+                      ? marcadas.filter((id) => id !== item.id)
+                      : [...marcadas, item.id],
+                  )
+                }
+                style={{ accentColor: 'var(--moni-navy-800)' }}
+              />
+              <span>
+                <span className="font-medium">{item.nome}</span>
+                <span className="mt-1 block" style={{ color: 'var(--moni-text-secondary)' }}>
+                  {item.motivo}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

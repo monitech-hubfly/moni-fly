@@ -17,7 +17,10 @@ import {
 } from '@/lib/actions/imob-simulacoes-card';
 import { carregarImobSimulacoesCard } from '@/lib/kanban/carregar-imob-simulacoes-card';
 import { existeSimuladorTemplateDoCard } from '@/lib/loteamento-simulador-template';
-import { excluirOfertaSimulacao } from '@/lib/actions/loteamento-simulador-template';
+import {
+  ajustarOfertasSelecionadasParaMinimos,
+  excluirOfertaSimulacao,
+} from '@/lib/actions/loteamento-simulador-template';
 import {
   aplicarOfertasMarcadasNoCliente,
   simuladorTemplateMarcadoNoCliente,
@@ -28,6 +31,8 @@ import {
   idsEmpreendimentoImobDoCard,
   resultadoPrecisaRevisao,
   textoFaixaRevisaoCard,
+  textoListaRevisaoResumo,
+  type ResumoRecalculoOfertas,
 } from '@/lib/simulador/revisao-oferta';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -735,6 +740,9 @@ export function KanbanCardModalSimulacoesImob({
   const [ofertasPorEmp, setOfertasPorEmp] = useState<Map<string, OfertaImobLink[]>>(
     new Map(),
   );
+  const [marcadasRevisao, setMarcadasRevisao] = useState<string[]>([]);
+  const [ajustandoRevisao, setAjustandoRevisao] = useState(false);
+  const [resumoAjuste, setResumoAjuste] = useState<ResumoRecalculoOfertas | null>(null);
   const [excluindoOfertaId, setExcluindoOfertaId] = useState<string | null>(null);
   const itensRef = useRef(itens);
   itensRef.current = itens;
@@ -793,16 +801,23 @@ export function KanbanCardModalSimulacoesImob({
   const showrooms = itens.filter((it) => (it.tipo ?? 'empreendimento') === 'showroom');
   const empreendimentos = itens.filter((it) => (it.tipo ?? 'empreendimento') !== 'showroom');
   const idsImob = idsEmpreendimentoImobDoCard(empreendimentos);
-  let ofertasEmRevisao = 0;
-  let primeiraOfertaRevisaoId: string | null = null;
+  const ofertasEmRevisaoLista: { id: string; nome: string; motivo: string }[] = [];
   for (const item of empreendimentos) {
     if (!idsImob.has(item.id)) continue;
     for (const oferta of ofertasPorEmp.get(item.id) ?? []) {
       if (oferta.revisaoMotivo == null) continue;
-      ofertasEmRevisao += 1;
-      if (!primeiraOfertaRevisaoId) primeiraOfertaRevisaoId = oferta.id;
+      ofertasEmRevisaoLista.push({
+        id: oferta.id,
+        nome: oferta.nome,
+        motivo: oferta.revisaoMotivo,
+      });
     }
   }
+  const ofertasEmRevisao = ofertasEmRevisaoLista.length;
+  const idsRevisao = ofertasEmRevisaoLista.map((oferta) => oferta.id).join('|');
+  useEffect(() => {
+    setMarcadasRevisao(idsRevisao ? idsRevisao.split('|') : []);
+  }, [idsRevisao]);
   const slugJornada = String(modelo.page_slug ?? '').trim();
   const temOfertaCadastrada = Array.from(ofertasPorEmp.values()).some((list) => list.length > 0);
   const podeAcessarJornada = temOfertaCadastrada && Boolean(slugJornada);
@@ -1099,9 +1114,9 @@ export function KanbanCardModalSimulacoesImob({
 
   return (
     <div className="space-y-3">
-      {mostrarTemplate && ofertasEmRevisao > 0 && primeiraOfertaRevisaoId ? (
+      {mostrarTemplate && ofertasEmRevisao > 0 ? (
         <div
-          className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-2 px-3 py-3"
           role="status"
           style={{
             background: 'var(--moni-status-attention-bg)',
@@ -1112,13 +1127,111 @@ export function KanbanCardModalSimulacoesImob({
           }}
         >
           <p className="text-sm">{textoFaixaRevisaoCard(ofertasEmRevisao)}</p>
-          <Link
-            href={`/loteadores/${cardId}/simulador-template/ofertas/${primeiraOfertaRevisaoId}?editar=1`}
-            className="inline-flex min-h-[44px] items-center underline"
-            style={{ color: 'inherit', fontFamily: 'var(--moni-font-sans)' }}
+          <label className="flex min-h-[44px] items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={
+                ofertasEmRevisaoLista.length > 0 &&
+                ofertasEmRevisaoLista.every((oferta) => marcadasRevisao.includes(oferta.id))
+              }
+              onChange={() => {
+                const todas = ofertasEmRevisaoLista.every((oferta) => marcadasRevisao.includes(oferta.id));
+                setMarcadasRevisao(todas ? [] : ofertasEmRevisaoLista.map((oferta) => oferta.id));
+              }}
+              style={{ accentColor: 'var(--moni-navy-800)' }}
+            />
+            Selecionar todas
+          </label>
+          <ul className="flex flex-col gap-2">
+            {ofertasEmRevisaoLista.map((oferta) => (
+              <li
+                key={oferta.id}
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <label className="flex min-h-[44px] items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={marcadasRevisao.includes(oferta.id)}
+                    onChange={() =>
+                      setMarcadasRevisao((atual) =>
+                        atual.includes(oferta.id)
+                          ? atual.filter((id) => id !== oferta.id)
+                          : [...atual, oferta.id],
+                      )
+                    }
+                    style={{ accentColor: 'var(--moni-navy-800)' }}
+                  />
+                  {oferta.nome}
+                </label>
+                <Link
+                  href={`/loteadores/${cardId}/simulador-template/ofertas/${oferta.id}?editar=1`}
+                  className="inline-flex min-h-[44px] items-center underline"
+                  style={{ color: 'inherit', fontFamily: 'var(--moni-font-sans)' }}
+                >
+                  Revisar oferta
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            disabled={ajustandoRevisao || marcadasRevisao.length === 0}
+            onClick={() => {
+              void (async () => {
+                setAjustandoRevisao(true);
+                setErro(null);
+                const r = await ajustarOfertasSelecionadasParaMinimos(cardId, marcadasRevisao);
+                setAjustandoRevisao(false);
+                if (!r.ok) {
+                  setErro(r.error);
+                  return;
+                }
+                setResumoAjuste(r.resumo);
+                await carregarOfertas();
+              })();
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center px-4 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60"
+            style={{
+              background: 'var(--moni-navy-800)',
+              borderRadius: 'var(--moni-radius-md)',
+              fontFamily: 'var(--moni-font-sans)',
+            }}
           >
-            Revisar oferta
-          </Link>
+            {ajustandoRevisao ? 'Ajustando…' : 'Ajustar selecionadas para os valores mínimos'}
+          </button>
+          {resumoAjuste ? (
+            <div className="flex flex-col gap-2 text-sm" style={{ color: 'inherit' }}>
+              {resumoAjuste.ajustadas.map((item) => (
+                <p key={item.id}>{item.texto}</p>
+              ))}
+              {resumoAjuste.revisao.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <p>{textoListaRevisaoResumo(resumoAjuste.revisao.length)}</p>
+                  {resumoAjuste.revisao.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <p>
+                        {item.nome}
+                        {item.motivo ? ` — ${item.motivo}` : ''}
+                      </p>
+                      <Link
+                        href={`/loteadores/${cardId}/simulador-template/ofertas/${item.id}?editar=1`}
+                        className="inline-flex min-h-[44px] items-center underline"
+                        style={{ color: 'inherit' }}
+                      >
+                        Revisar oferta
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {resumoAjuste.erros.length > 0 ? (
+                <p>Não foi possível recalcular: {resumoAjuste.erros.map((item) => item.nome).join(', ')}</p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
       <div

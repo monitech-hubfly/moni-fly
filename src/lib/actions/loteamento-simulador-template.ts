@@ -44,10 +44,16 @@ import { montarTemplateParaEngine } from '@/lib/simulador/montar-template-jornad
 import { motivosTravaComLinha, type CamposTravaOferta } from '@/lib/simulador/trava-template-oferta';
 import { montarFotoTemplateUsado, type FotoTemplateUsado } from '@/lib/simulador/foto-template-usado';
 import {
+  ajustarConfirmadosParaMinimos,
+  textoMudancaAjuste,
+} from '@/lib/simulador/ajuste-oferta-minimos';
+import {
   ehOfertaHelennaNoImob,
   idsEmpreendimentoImobDoCard,
   marcarResultadoRevisao,
   mensagemResumoRecalculo,
+  resultadoPrecisaRevisao,
+  type OfertaAjustada,
   type OfertaEmRevisao,
   type ResumoRecalculoOfertas,
 } from '@/lib/simulador/revisao-oferta';
@@ -444,6 +450,7 @@ export async function salvarSimuladorTemplateDoCard(
   cardId: string,
   draft: LoteamentoSimuladorTemplateDraft,
   _pageSlugRaw = '',
+  idsAjustar: string[] = [],
 ): Promise<Ok | Err> {
   noStore();
   const auth = await requireStaff();
@@ -600,20 +607,36 @@ export async function salvarSimuladorTemplateDoCard(
       cardId,
       linhaGravada,
       true,
+      idsAjustar,
     );
-    if (calculo.falhaListagem || calculo.revisao.length > 0 || calculo.erros.length > 0) {
+    if (
+      calculo.falhaListagem ||
+      calculo.revisao.length > 0 ||
+      calculo.erros.length > 0 ||
+      calculo.ajustadas.length > 0
+    ) {
       resumo = {
         atualizadas: calculo.atualizadas,
         revisao: calculo.revisao,
+        ajustadas: calculo.ajustadas,
         erros: calculo.erros,
       };
       mensagem =
-        mensagemResumoRecalculo(calculo.atualizadas, calculo.revisao, calculo.erros) ??
-        'Não foi possível recalcular:\nOfertas do template';
+        mensagemResumoRecalculo(
+          calculo.atualizadas,
+          calculo.revisao,
+          calculo.erros,
+          calculo.ajustadas,
+        ) ?? 'Não foi possível recalcular:\nOfertas do template';
     }
   } catch (err) {
     console.error('[recalcular-ofertas]', err);
-    resumo = { atualizadas: 0, revisao: [], erros: [{ nome: 'Ofertas do template' }] };
+    resumo = {
+      atualizadas: 0,
+      revisao: [],
+      ajustadas: [],
+      erros: [{ nome: 'Ofertas do template' }],
+    };
     mensagem = 'Não foi possível recalcular:\nOfertas do template';
   }
   return {
@@ -816,10 +839,13 @@ async function recalcularOfertasHelenna(
   cardId: string,
   templateRow: Record<string, unknown>,
   gravar: boolean,
+  idsAjustarLista: readonly string[] = [],
+  somenteSelecionadas = false,
 ): Promise<ResumoRecalculoOfertas & { falhaListagem: boolean }> {
   const vazio = {
     atualizadas: 0,
     revisao: [] as OfertaEmRevisao[],
+    ajustadas: [] as OfertaAjustada[],
     erros: [] as { nome: string }[],
     falhaListagem: false,
   };
@@ -839,6 +865,7 @@ async function recalcularOfertasHelenna(
     return {
       atualizadas: 0,
       revisao: [],
+      ajustadas: [],
       erros: [{ nome: 'Ofertas do template' }],
       falhaListagem: true,
     };
@@ -853,6 +880,7 @@ async function recalcularOfertasHelenna(
     return {
       atualizadas: 0,
       revisao: [],
+      ajustadas: [],
       erros: [{ nome: 'Ofertas do template' }],
       falhaListagem: true,
     };
@@ -867,13 +895,18 @@ async function recalcularOfertasHelenna(
 
   const foto = montarFotoTemplateUsado(templateRow);
   const template = montarTemplateParaEngine(mapTemplateRow(templateRow));
+  const idsAjustar = new Set(idsAjustarLista.map((id) => String(id).trim()).filter(Boolean));
   let recalculadas = 0;
   const revisao: OfertaEmRevisao[] = [];
+  const ajustadas: OfertaAjustada[] = [];
   const erros: { nome: string }[] = [];
 
   for (const raw of linhas) {
     const row = raw as Record<string, unknown>;
     const nome = String(row.nome ?? '').trim() || 'Oferta sem nome';
+    const ofertaId = String(row.id ?? '').trim();
+    if (somenteSelecionadas && !idsAjustar.has(ofertaId)) continue;
+    if (somenteSelecionadas && !resultadoPrecisaRevisao(row.resultado).precisa) continue;
     try {
       const sim = mapSimulacaoRow(row);
       if (n0Oferta(sim.valor_lote) <= 0) {
@@ -898,7 +931,7 @@ async function recalcularOfertasHelenna(
       const taxa =
         sim.taxa_financiamento_anual ??
         (Number.isFinite(taxaColuna) ? taxaColuna : TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO);
-      const motivos = await listarMotivosTravaOferta(supabase, cardId, {
+      const camposTrava = {
         valorLote: n0Oferta(sim.valor_lote),
         valorCasa: n0Oferta(sim.valor_casa),
         valorCustomizacao: n0Oferta(sim.valor_customizacao),
@@ -912,7 +945,23 @@ async function recalcularOfertasHelenna(
         entradaConfirmada: sim.entrada_confirmada,
         mensalConfirmada: sim.parcela_mensal_confirmada ?? n0Oferta(sim.parcela_mensal),
         parcelaUnicaConfirmada: sim.parcela_unica_confirmada,
-      }, templateRow);
+      };
+      const selecionada = gravar && idsAjustar.has(sim.id);
+      const plano = selecionada ? ajustarConfirmadosParaMinimos(templateRow, camposTrava) : null;
+      if (plano && !plano.aplicar) {
+        if (gravar) {
+          const gravou = await gravarMarcaRevisao(supabase, sim.id, cardId, row.resultado, plano.motivo);
+          if (!gravou) {
+            erros.push({ nome });
+            continue;
+          }
+        }
+        revisao.push({ id: sim.id, nome, motivo: plano.motivo });
+        continue;
+      }
+      const motivos = plano
+        ? null
+        : await listarMotivosTravaOferta(supabase, cardId, camposTrava, templateRow);
       if (motivos && motivos.length > 0) {
         const motivo = motivos.join(' ');
         if (gravar) {
@@ -927,6 +976,7 @@ async function recalcularOfertasHelenna(
       }
 
       if (!gravar) continue;
+      const camposGravados = plano && plano.aplicar ? plano.campos : camposTrava;
 
       const prazoObra = Math.max(0, Math.round(template.prazo_obra_meses));
       const prazoTotal = sim.prazo_meses ?? 0;
@@ -955,6 +1005,12 @@ async function recalcularOfertasHelenna(
         parcela_mensal_sugerida: calc.parcela_mensal_usada,
         parcela_unica_sugerida: calc.parcela_unica_sugerida,
         prazo_total_meses: calc.quantidade_parcelas_total,
+        ...(plano && plano.aplicar
+          ? {
+              entrada_confirmada: camposGravados.entradaConfirmada,
+              parcela_unica_confirmada: camposGravados.parcelaUnicaConfirmada,
+            }
+          : {}),
       };
       const resultado = {
         vte_avista: calc.vte_avista,
@@ -990,13 +1046,58 @@ async function recalcularOfertasHelenna(
         }
       }
       recalculadas += 1;
+      if (plano && plano.aplicar && plano.mudancas.length > 0) {
+        ajustadas.push({ id: sim.id, nome, texto: textoMudancaAjuste(nome, plano.mudancas) });
+      }
     } catch (err) {
       console.error('[recalcular-ofertas]', nome, err);
       erros.push({ nome });
     }
   }
 
-  return { atualizadas: recalculadas, revisao, erros, falhaListagem: false };
+  return { atualizadas: recalculadas, revisao, ajustadas, erros, falhaListagem: false };
+}
+
+/** Ajusta as ofertas já marcadas que a faixa do accordion selecionou. As outras ficam como estão. */
+export async function ajustarOfertasSelecionadasParaMinimos(
+  cardId: string,
+  ofertaIds: string[],
+): Promise<{ ok: true; resumo: ResumoRecalculoOfertas } | Err> {
+  noStore();
+  const auth = await requireStaff();
+  if (!auth.ok) return auth;
+  const card = await carregarCardLoteadores(auth.supabase, cardId);
+  if (!card.ok) return card;
+
+  const { data, error } = await auth.supabase
+    .from(TABELA)
+    .select('*')
+    .eq('kanban_card_id', cardId)
+    .maybeSingle();
+  if (error && error.code !== 'PGRST116') return erroBancoSimulador(error.message);
+  if (!data) return { ok: false, error: 'Salve o template antes de ajustar as ofertas.' };
+
+  const calculo = await recalcularOfertasHelenna(
+    auth.supabase,
+    cardId,
+    data as Record<string, unknown>,
+    true,
+    ofertaIds,
+    true,
+  );
+  if (calculo.falhaListagem) {
+    return { ok: false, error: 'Não foi possível ler as ofertas do template.' };
+  }
+  await revalidateAposMutacaoSimulador(cardId, null, auth.supabase);
+  return {
+    ok: true,
+    resumo: {
+      atualizadas: calculo.atualizadas,
+      revisao: calculo.revisao,
+      ajustadas: calculo.ajustadas,
+      erros: calculo.erros,
+    },
+  };
 }
 
 export async function criarSimuladorOfertaDoCard(
