@@ -10,11 +10,14 @@ import {
 import { gerarSlugCard } from '@/lib/utils/slug';
 import { CampoNumeroBr } from '@/components/simulador/CampoNumeroBr';
 import {
+  MENSAGEM_PREENCHA_CAMPO,
+  MENSAGEM_PREENCHA_TEMPLATE,
   PCT_FIELDS,
   PCT_TAXA_GESTAO_PADRAO_UI,
   PRAZO_OBRA_MESES_MINIMO,
   PRAZO_OBRA_MESES_PADRAO,
   VALOR_TAXA_GESTAO_FIXO_PADRAO_UI,
+  chavesVaziasDoRascunhoTemplate,
   rowToSimuladorTemplateDraft,
   type LoteamentoSimuladorTemplateDraft,
   type PremissaEntradaTipo,
@@ -56,6 +59,11 @@ const fieldStyle = {
   background: 'var(--moni-surface-0)',
   color: 'var(--moni-text-primary)',
   fontFamily: 'var(--moni-font-sans)',
+} as const;
+const fieldStyleVazio = {
+  ...fieldStyle,
+  border: 'var(--moni-border-width) solid var(--moni-status-overdue-border)',
+  boxShadow: '0 0 0 1px var(--moni-status-overdue-border)',
 } as const;
 const labelCls = 'text-xs font-medium';
 const labelStyle = { color: 'var(--moni-text-primary)', fontFamily: 'var(--moni-font-sans)' } as const;
@@ -133,7 +141,9 @@ export function SimuladorTemplateForm({
 
   const temAlteracoes =
     JSON.stringify(draft) !== rascunhoBase || pageSlug.trim().toLowerCase() !== pageSlugSalvo.trim().toLowerCase();
-  const podeSalvar = !salvando && (!jaSalvo || temAlteracoes);
+  const camposVazios = useMemo(() => new Set(chavesVaziasDoRascunhoTemplate(draft)), [draft]);
+  const formularioIncompleto = camposVazios.size > 0;
+  const podeSalvar = !salvando && !formularioIncompleto && (!jaSalvo || temAlteracoes);
 
   function aplicarErroSalvar(error: string) {
     if (/slug/i.test(error)) setSlugError(error);
@@ -178,6 +188,11 @@ export function SimuladorTemplateForm({
   }
 
   async function onSalvar() {
+    if (chavesVaziasDoRascunhoTemplate(draftRef.current).length > 0) {
+      setErro(MENSAGEM_PREENCHA_TEMPLATE);
+      setPrevia(null);
+      return;
+    }
     if (!podeSalvar || salvando) return;
     const snapshot: LoteamentoSimuladorTemplateDraft = { ...draftRef.current };
     const slugSnapshot = pageSlug;
@@ -226,7 +241,16 @@ export function SimuladorTemplateForm({
         void onSalvar();
       }}
     >
-      {erro ? (
+      {formularioIncompleto ? (
+        <p
+          className="text-sm font-medium"
+          role="alert"
+          style={{ color: 'var(--moni-status-overdue-text)', fontFamily: 'var(--moni-font-sans)' }}
+        >
+          {MENSAGEM_PREENCHA_TEMPLATE}
+        </p>
+      ) : null}
+      {erro && erro !== MENSAGEM_PREENCHA_TEMPLATE ? (
         <div
           className="moni-tag-atrasado px-4 py-3 text-sm"
           role="alert"
@@ -300,6 +324,7 @@ export function SimuladorTemplateForm({
                 value={draft[f.key]}
                 onChange={(v) => setCampo(f.key, v)}
                 placeholder={'placeholder' in f && f.placeholder ? f.placeholder : '0'}
+                invalido={camposVazios.has(f.key)}
               />
               <span className="mt-1 block text-[11px]" style={hintStyle}>
                 {f.hint}
@@ -318,6 +343,7 @@ export function SimuladorTemplateForm({
                 value={draft[f.key]}
                 onChange={(v) => setCampo(f.key, v)}
                 placeholder={'placeholder' in f && f.placeholder ? f.placeholder : '0'}
+                invalido={camposVazios.has(f.key)}
               />
               <span className="mt-1 block text-[11px]" style={hintStyle}>
                 {f.hint}
@@ -353,6 +379,7 @@ export function SimuladorTemplateForm({
                 value={draft[f.key]}
                 onChange={(v) => setCampo(f.key, v)}
                 placeholder={'placeholder' in f && f.placeholder ? f.placeholder : '0'}
+                invalido={camposVazios.has(f.key)}
               />
               <span className="mt-1 block text-[11px]" style={hintStyle}>
                 {f.hint}
@@ -371,6 +398,7 @@ export function SimuladorTemplateForm({
                 value={draft[f.key]}
                 onChange={(v) => setCampo(f.key, v)}
                 placeholder={'placeholder' in f && f.placeholder ? f.placeholder : '0'}
+                invalido={camposVazios.has(f.key)}
               />
               <span className="mt-1 block text-[11px]" style={hintStyle}>
                 {f.hint}
@@ -386,6 +414,7 @@ export function SimuladorTemplateForm({
               value={draft.percentual_plataforma_entrada}
               onChange={(v) => setCampo('percentual_plataforma_entrada', v)}
               placeholder="0"
+              invalido={camposVazios.has('percentual_plataforma_entrada')}
             />
             <span className="mt-1 block text-[11px]" style={hintStyle}>
               Quando maior que zero, esse percentual da taxa total é cobrado na entrada. O restante
@@ -437,6 +466,7 @@ export function SimuladorTemplateForm({
                 value={draft.taxa_gestao_valor}
                 onChange={(v) => setCampo('taxa_gestao_valor', v)}
                 placeholder={VALOR_TAXA_GESTAO_FIXO_PADRAO_UI}
+                invalido={camposVazios.has('taxa_gestao_valor')}
               />
             ) : (
               <CampoDraftNumero
@@ -444,6 +474,7 @@ export function SimuladorTemplateForm({
                 value={draft.pct_taxa_gestao}
                 onChange={(v) => setCampo('pct_taxa_gestao', v)}
                 placeholder={PCT_TAXA_GESTAO_PADRAO_UI}
+                invalido={camposVazios.has('pct_taxa_gestao')}
               />
             )}
             <span className="mt-1 block text-[11px]" style={hintStyle}>
@@ -470,6 +501,7 @@ export function SimuladorTemplateForm({
                 value={draft[f.key]}
                 onChange={(v) => setCampo(f.key, v)}
                 placeholder={'placeholder' in f && f.placeholder ? f.placeholder : '0'}
+                invalido={camposVazios.has(f.key)}
               />
               <span className="mt-1 block text-[11px]" style={hintStyle}>
                 {f.hint}
@@ -500,6 +532,7 @@ export function SimuladorTemplateForm({
               onChange={(v) => setCampo('prazo_obra_meses', v)}
               inteiro
               placeholder={String(PRAZO_OBRA_MESES_PADRAO)}
+              invalido={camposVazios.has('prazo_obra_meses')}
             />
             {Number.isFinite(prazoNum) && prazoNum < PRAZO_OBRA_MESES_PADRAO ? (
               <span className="mt-1 block text-[11px]" style={hintStyle}>
@@ -527,6 +560,8 @@ export function SimuladorTemplateForm({
             valor={draft.entrada_minima_valor}
             onTipo={(v) => setCampo('entrada_minima_tipo', v)}
             onValor={(v) => setCampo('entrada_minima_valor', v)}
+            valorInvalido={camposVazios.has('entrada_minima_valor')}
+            tipoInvalido={camposVazios.has('entrada_minima_tipo')}
           />
           <label className="block max-w-sm">
             <span className={labelCls} style={labelStyle}>
@@ -535,10 +570,11 @@ export function SimuladorTemplateForm({
             <CampoDraftNumero
               value={draft.taxa_juros_parcelado_mes}
               onChange={(v) => setCampo('taxa_juros_parcelado_mes', v)}
-              placeholder="2"
+              placeholder="0"
+              invalido={camposVazios.has('taxa_juros_parcelado_mes')}
             />
             <span className="mt-1 block text-[11px]" style={hintStyle}>
-              Conforme a loteadora. Sem padrão — deixe em branco se não houver.
+              Conforme a loteadora. Use 0 se não houver taxa.
             </span>
           </label>
         </div>
@@ -727,30 +763,44 @@ function CampoDraftNumero({
   inteiro,
   placeholder,
   name,
+  invalido,
 }: {
   value: string;
   onChange: (v: string) => void;
   inteiro?: boolean;
   placeholder?: string;
   name?: string;
+  invalido?: boolean;
 }) {
   const numero = value.trim() === '' ? null : parsearNumeroInput(value);
   return (
-    <CampoNumeroBr
-      name={name}
-      className={fieldCls}
-      style={fieldStyle}
-      valor={numero}
-      inteiro={inteiro}
-      placeholder={placeholder}
-      onChange={(n) => {
-        if (n == null) {
-          onChange('');
-          return;
-        }
-        onChange(formatarNumeroInput(n, { inteiro }));
-      }}
-    />
+    <>
+      <CampoNumeroBr
+        name={name}
+        className={fieldCls}
+        style={invalido ? fieldStyleVazio : fieldStyle}
+        valor={numero}
+        inteiro={inteiro}
+        placeholder={placeholder}
+        aria-invalid={invalido ? true : undefined}
+        onChange={(n) => {
+          if (n == null) {
+            onChange('');
+            return;
+          }
+          onChange(formatarNumeroInput(n, { inteiro }));
+        }}
+      />
+      {invalido ? (
+        <span
+          className="mt-1 block text-xs font-medium"
+          role="alert"
+          style={{ color: 'var(--moni-status-overdue-text)', fontFamily: 'var(--moni-font-sans)' }}
+        >
+          {MENSAGEM_PREENCHA_CAMPO}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -760,12 +810,16 @@ function PremissaFields({
   valor,
   onTipo,
   onValor,
+  valorInvalido,
+  tipoInvalido,
 }: {
   titulo: string;
   tipo: PremissaEntradaTipo;
   valor: string;
   onTipo: (v: PremissaEntradaTipo) => void;
   onValor: (v: string) => void;
+  valorInvalido?: boolean;
+  tipoInvalido?: boolean;
 }) {
   return (
     <div>
@@ -779,13 +833,23 @@ function PremissaFields({
           </span>
           <select
             className={fieldCls}
-            style={fieldStyle}
+            style={tipoInvalido ? fieldStyleVazio : fieldStyle}
             value={tipo}
+            aria-invalid={tipoInvalido ? true : undefined}
             onChange={(e) => onTipo(e.target.value as PremissaEntradaTipo)}
           >
             <option value="percentual">Percentual do lote</option>
             <option value="valor_fixo">Valor fixo (R$)</option>
           </select>
+          {tipoInvalido ? (
+            <span
+              className="mt-1 block text-xs font-medium"
+              role="alert"
+              style={{ color: 'var(--moni-status-overdue-text)', fontFamily: 'var(--moni-font-sans)' }}
+            >
+              {MENSAGEM_PREENCHA_CAMPO}
+            </span>
+          ) : null}
         </label>
         <label className="block">
           <span className="text-[11px]" style={hintStyle}>
@@ -795,6 +859,7 @@ function PremissaFields({
             value={valor}
             onChange={onValor}
             placeholder={tipo === 'percentual' ? '30' : '50.000'}
+            invalido={valorInvalido}
           />
         </label>
       </div>

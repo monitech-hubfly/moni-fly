@@ -22,6 +22,7 @@ import {
   mapTemplateRow,
   mapSimulacaoRow,
   percentualUiParaFracao,
+  nomeGravadoDoTemplate,
   valoresDoRascunhoTemplate,
   TOAST_TEMPLATE_SALVO,
   TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO,
@@ -424,7 +425,7 @@ function draftParaRow(
 ): { ok: true; row: Record<string, unknown> } | Err {
   const valores = valoresDoRascunhoTemplate(draft);
   if (!valores.ok) return valores;
-  const nome = draft.nome.trim() || ctx.tituloCard || null;
+  const nome = nomeGravadoDoTemplate(draft.nome, ctx.tituloCard);
   return {
     ok: true,
     row: {

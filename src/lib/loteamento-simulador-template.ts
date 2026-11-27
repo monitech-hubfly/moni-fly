@@ -30,6 +30,9 @@ export const PCT_IMPOSTOS_PADRAO_UI = '6';
 export const PCT_IMPOSTOS_RECURSOS_PROPRIOS_PADRAO_UI = '15';
 export const PCT_TAXA_PLATAFORMA_PADRAO_UI = '8';
 export const PCT_TAXA_GESTAO_PADRAO_UI = '7';
+export const MENSAGEM_PREENCHA_CAMPO = 'Preencha este campo.';
+export const MENSAGEM_PREENCHA_TEMPLATE = 'Preencha todos os campos para salvar o template.';
+
 export const VALOR_TAXA_GESTAO_FIXO_PADRAO_UI = '90000';
 export const PCT_COMISSAO_CORRETOR_PADRAO_UI = '6';
 export const PRAZO_OBRA_MESES_PADRAO = 7;
@@ -406,30 +409,88 @@ export const COLUNAS_ALIAS_TEMPLATE_ANTIGO = [
   'perc_entrada_sugerida',
 ] as const;
 
+/** Nome vazio grava o título do card. A regra do título não muda. */
+export function nomeGravadoDoTemplate(
+  nome: string,
+  tituloCard: string | null | undefined,
+): string | null {
+  return nome.trim() || tituloCard || null;
+}
+
+function textoVazio(valor: string | null | undefined): boolean {
+  return String(valor ?? '').trim() === '';
+}
+
+/**
+ * Campos do formulário sem texto. Zero ("0") não entra.
+ * Nome e slug ficam de fora. Gestão exige só o campo do tipo escolhido.
+ */
+export function chavesVaziasDoRascunhoTemplate(
+  draft: LoteamentoSimuladorTemplateDraft,
+): (keyof LoteamentoSimuladorTemplateDraft)[] {
+  const sempre: (keyof LoteamentoSimuladorTemplateDraft)[] = [
+    'pct_itbi',
+    'pct_impostos',
+    'pct_impostos_recursos_proprios',
+    'taxa_juros_credito_ponte',
+    'taxa_juros_financiamento_anual',
+    'pct_taxa_plataforma',
+    'percentual_plataforma_entrada',
+    'pct_lucro_loteadora',
+    'pct_lucro_moni',
+    'pct_lucro_franqueado',
+    'pct_comissao_corretor',
+    'prazo_obra_meses',
+    'entrada_minima_valor',
+    'taxa_juros_parcelado_mes',
+  ];
+  const vazias = sempre.filter((chave) => textoVazio(String(draft[chave] ?? '')));
+  if (draft.tipo_taxa_gestao === 'fixo') {
+    if (textoVazio(draft.taxa_gestao_valor)) vazias.push('taxa_gestao_valor');
+  } else if (textoVazio(draft.pct_taxa_gestao)) {
+    vazias.push('pct_taxa_gestao');
+  }
+  if (draft.entrada_minima_tipo !== 'percentual' && draft.entrada_minima_tipo !== 'valor_fixo') {
+    vazias.push('entrada_minima_tipo');
+  }
+  if (draft.tipo_juros_cp !== 'mes_a_mes' && draft.tipo_juros_cp !== 'total') {
+    vazias.push('tipo_juros_cp');
+  }
+  if (draft.tipo_taxa_gestao !== 'percentual' && draft.tipo_taxa_gestao !== 'fixo') {
+    vazias.push('tipo_taxa_gestao');
+  }
+  return vazias;
+}
+
 /**
  * Mesma conversão do salvamento: percentual da tela → fração (7 → 0,07).
  * Não inclui id nem dono do card.
+ * Campo vazio recusa. Zero digitado segue como zero.
  */
 export function valoresDoRascunhoTemplate(
   draft: LoteamentoSimuladorTemplateDraft,
 ): { ok: true; row: Record<string, unknown> } | { ok: false; error: string } {
+  if (chavesVaziasDoRascunhoTemplate(draft).length > 0) {
+    return { ok: false, error: MENSAGEM_PREENCHA_TEMPLATE };
+  }
   const prazo = parseDecimalInput(draft.prazo_obra_meses);
   if (prazo == null || prazo < PRAZO_OBRA_MESES_MINIMO) {
     return { ok: false, error: `Prazo de obra mínimo é ${PRAZO_OBRA_MESES_MINIMO} meses.` };
   }
+  const tipoGestao = draft.tipo_taxa_gestao === 'fixo' ? 'fixo' : 'percentual';
   return {
     ok: true,
     row: {
       pct_itbi: percentualUiParaFracao(draft.pct_itbi),
       pct_taxa_plataforma: percentualUiParaFracao(draft.pct_taxa_plataforma),
       pct_taxa_gestao: Number(percentualUiParaFracao(draft.pct_taxa_gestao)),
-      tipo_taxa_gestao: draft.tipo_taxa_gestao === 'fixo' ? 'fixo' : 'percentual',
+      tipo_taxa_gestao: tipoGestao,
       taxa_gestao_valor: Math.max(
         0,
         parseMoneyText(draft.taxa_gestao_valor) ?? parseDecimalInput(draft.taxa_gestao_valor) ?? 0,
       ),
       percentual_plataforma_entrada: Number(
-        Math.min(1, Math.max(0, percentualUiOpcionalParaFracao(draft.percentual_plataforma_entrada) ?? 0)),
+        Math.min(1, Math.max(0, percentualUiParaFracao(draft.percentual_plataforma_entrada))),
       ),
       pct_lucro_loteadora: percentualUiParaFracao(draft.pct_lucro_loteadora),
       pct_lucro_moni: percentualUiParaFracao(draft.pct_lucro_moni),
@@ -437,16 +498,10 @@ export function valoresDoRascunhoTemplate(
       pct_impostos: percentualUiParaFracao(draft.pct_impostos),
       pct_impostos_recursos_proprios: percentualUiParaFracao(draft.pct_impostos_recursos_proprios),
       pct_comissao_corretor: percentualUiParaFracao(draft.pct_comissao_corretor),
-      taxa_juros_credito_ponte:
-        draft.taxa_juros_credito_ponte.trim() === ''
-          ? JUROS_CREDITO_PONTE_PADRAO_FRACAO
-          : percentualUiParaFracao(draft.taxa_juros_credito_ponte),
+      taxa_juros_credito_ponte: percentualUiParaFracao(draft.taxa_juros_credito_ponte),
       tipo_juros_cp: draft.tipo_juros_cp === 'total' ? 'total' : 'mes_a_mes',
-      taxa_juros_financiamento_anual:
-        draft.taxa_juros_financiamento_anual.trim() === ''
-          ? TAXA_JUROS_FINANCIAMENTO_ANUAL_PADRAO_FRACAO
-          : percentualUiParaFracao(draft.taxa_juros_financiamento_anual),
-      taxa_juros_parcelado_mes: percentualUiOpcionalParaFracao(draft.taxa_juros_parcelado_mes),
+      taxa_juros_financiamento_anual: percentualUiParaFracao(draft.taxa_juros_financiamento_anual),
+      taxa_juros_parcelado_mes: percentualUiParaFracao(draft.taxa_juros_parcelado_mes),
       entrada_minima_loteadora: montarPremissa(draft.entrada_minima_tipo, draft.entrada_minima_valor),
       prazo_obra_meses: Math.round(prazo),
       prazo_desembolso_sugerido: Math.round(prazo),

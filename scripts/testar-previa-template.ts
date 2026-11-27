@@ -9,8 +9,11 @@
 import { calcularOferta, entradaMinimaOferta } from '../src/lib/simulador/calcular-oferta';
 import { montarTemplateParaEngine } from '../src/lib/simulador/montar-template-jornada';
 import {
+  MENSAGEM_PREENCHA_TEMPLATE,
+  chavesVaziasDoRascunhoTemplate,
   linhaDoTemplateComRascunho,
   mapTemplateRow,
+  nomeGravadoDoTemplate,
   rowToSimuladorTemplateDraft,
   valoresDoRascunhoTemplate,
 } from '../src/lib/loteamento-simulador-template';
@@ -159,16 +162,16 @@ const semEntrada = valoresDoRascunhoTemplate({
   pct_comissao_corretor: '6',
   entrada_minima_valor: '',
 });
-checar('sem-entrada', semEntrada.ok, 'rascunho sem entrada devia converter');
-if (semEntrada.ok) {
-  const previaVazia = linhaDoTemplateComRascunho(linhaAntiga, semEntrada.row);
-  const engineVazio = montarTemplateParaEngine(mapTemplateRow(previaVazia));
-  checar(
-    'entrada-vazia-nao-herda-premissa',
-    engineVazio.entrada_minima_loteadora == null,
-    `herdou ${JSON.stringify(engineVazio.entrada_minima_loteadora)}`,
-  );
-}
+checar(
+  'sem-entrada-recusa',
+  !semEntrada.ok && semEntrada.ok === false && semEntrada.error === MENSAGEM_PREENCHA_TEMPLATE,
+  semEntrada.ok ? 'aceitou entrada vazia' : semEntrada.error,
+);
+checar(
+  'tela-bloqueia-entrada-vazia',
+  chavesVaziasDoRascunhoTemplate({ ...rascunho, entrada_minima_valor: '' }).includes('entrada_minima_valor'),
+  'a tela não marcou a entrada vazia',
+);
 
 const ofertaIgual = {
   valor_lote: 400_000,
@@ -316,6 +319,48 @@ checar(
   'formulario-nao-mostra-premissa',
   rowToSimuladorTemplateDraft(mapTemplateRow(soColunaAntiga)).entrada_minima_valor === '',
   rowToSimuladorTemplateDraft(mapTemplateRow(soColunaAntiga)).entrada_minima_valor,
+);
+
+const rascunhoZero = { ...rascunho, pct_itbi: '0', nome: '' };
+const salvoZero = valoresDoRascunhoTemplate(rascunhoZero);
+checar('zero-salva', salvoZero.ok && salvoZero.ok === true && salvoZero.row.pct_itbi === 0, salvoZero.ok ? `itbi ${String(salvoZero.row.pct_itbi)}` : salvoZero.error);
+checar(
+  'zero-nao-e-vazio',
+  !chavesVaziasDoRascunhoTemplate(rascunhoZero).includes('pct_itbi'),
+  'zero foi tratado como vazio',
+);
+checar(
+  'nome-vazio-usa-titulo',
+  nomeGravadoDoTemplate('', 'Galpão do card') === 'Galpão do card' &&
+    !chavesVaziasDoRascunhoTemplate({ ...rascunho, nome: '' }).includes('nome'),
+  nomeGravadoDoTemplate('', 'Galpão do card') ?? 'null',
+);
+const gestaoFixaVazia = valoresDoRascunhoTemplate({
+  ...rascunho,
+  tipo_taxa_gestao: 'fixo',
+  taxa_gestao_valor: '',
+  pct_taxa_gestao: '7',
+});
+checar(
+  'gestao-fixa-vazia-recusa',
+  !gestaoFixaVazia.ok && chavesVaziasDoRascunhoTemplate({
+    ...rascunho,
+    tipo_taxa_gestao: 'fixo',
+    taxa_gestao_valor: '',
+    pct_taxa_gestao: '7',
+  }).includes('taxa_gestao_valor'),
+  gestaoFixaVazia.ok ? 'aceitou gestão fixa vazia' : gestaoFixaVazia.error,
+);
+const gestaoPercentualZero = valoresDoRascunhoTemplate({
+  ...rascunho,
+  tipo_taxa_gestao: 'percentual',
+  pct_taxa_gestao: '0',
+  taxa_gestao_valor: '',
+});
+checar(
+  'gestao-percentual-zero-salva',
+  gestaoPercentualZero.ok && gestaoPercentualZero.ok === true && gestaoPercentualZero.row.pct_taxa_gestao === 0,
+  gestaoPercentualZero.ok ? String(gestaoPercentualZero.row.pct_taxa_gestao) : gestaoPercentualZero.error,
 );
 
 console.log(falhas.length === 0 ? 'Prévia do template: ok' : `Falhas: ${falhas.length}`);
