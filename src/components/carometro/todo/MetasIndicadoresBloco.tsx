@@ -1829,6 +1829,43 @@ export function MetasIndicadoresBloco() {
     setSinergiaSubMetas(prev => prev.filter(s => s.id !== id));
   }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Conclusão per-user para Sinergia (mesmo comportamento das metas normais) ─
+  const handleConcluirMetaSinergia = useCallback(async (metaId: string) => {
+    const uid = currentUserId;
+    if (!uid) return;
+    const agora = new Date().toISOString();
+    // Upsert: garante que a linha existe mesmo que o usuário não tenha clicado "Assumir" na meta mãe
+    const { error: e1 } = await (supabase.from('objetivo_responsaveis') as any)
+      .upsert({ objetivo_id: metaId, profile_id: uid, concluido: true, concluido_em: agora }, { onConflict: 'objetivo_id,profile_id' });
+    if (e1) { console.error('[ConcluirMetaSinergia OR]', e1); return; }
+
+    // Só marca objetivos.status = 'concluido' quando TODOS os responsáveis concluíram
+    const { data: todosOR, error: orErr } = await (supabase.from('objetivo_responsaveis') as any)
+      .select('profile_id, concluido')
+      .eq('objetivo_id', metaId);
+    if (orErr) { console.error('[ConcluirMetaSinergia OR check]', orErr); }
+    const todosConcluiduiram = Array.isArray(todosOR) && todosOR.length > 0 && todosOR.every((r: { concluido: boolean }) => r.concluido);
+    if (todosConcluiduiram) {
+      const { error: e2 } = await supabase.from('objetivos').update({ status: 'concluido' }).eq('id', metaId);
+      if (e2) { console.error('[ConcluirMetaSinergia Global]', e2); return; }
+    }
+    log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: metaId, operacao: 'UPDATE', descricao: 'Meta sinergia concluída (per-user)' });
+    void carregarSinergia();
+  }, [supabase, currentUserId, carregarSinergia]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleReabrirMetaSinergia = useCallback(async (metaId: string) => {
+    const uid = currentUserId;
+    if (!uid) return;
+    const { error: e1 } = await (supabase.from('objetivo_responsaveis') as any)
+      .update({ concluido: false, concluido_em: null })
+      .eq('objetivo_id', metaId).eq('profile_id', uid);
+    if (e1) { console.error('[ReabrirMetaSinergia OR]', e1); return; }
+    const { error: e2 } = await supabase.from('objetivos').update({ status: 'ativo' }).eq('id', metaId);
+    if (e2) { console.error('[ReabrirMetaSinergia Global]', e2); return; }
+    log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: metaId, operacao: 'UPDATE', descricao: 'Meta sinergia reaberta (per-user)' });
+    void carregarSinergia();
+  }, [supabase, currentUserId, carregarSinergia]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Computed ─────────────────────────────────────────────────────────────────
   const uid = effectiveProfileId ?? currentUserId;
 
@@ -2174,7 +2211,7 @@ export function MetasIndicadoresBloco() {
                                 effectiveProfileId={effectiveProfileId}
                                 currentUserId={currentUserId}
                                 assumiu={true}
-                                concluiuMeta={false}
+                                concluiuMeta={sinORRows.some(r => r.profile_id === (currentUserId ?? uid) && r.concluido)}
                                 totalResponsaveis={sinORRows.length || 1}
                                 concluiuCount={sinORRows.filter(r => r.concluido).length}
                                 semanaAtual={semanaRelativa}
@@ -2189,8 +2226,8 @@ export function MetasIndicadoresBloco() {
                                 onReabrirFilha={handleReabrirFilhaSinergia}
                                 onArquivarFilha={handleArquivarFilhaSinergia}
                                 onAddSubMeta={addSubMetaSin}
-                                onConcluirMeta={async () => {}}
-                                onReabrirMeta={async () => {}}
+                                onConcluirMeta={handleConcluirMetaSinergia}
+                                onReabrirMeta={handleReabrirMetaSinergia}
                                 onArquivarMeta={async () => {}}
                                 onLancarIndicador={handleLancarIndicador}
                                 onAssumirIndicador={handleAssumirIndicador}
