@@ -77,7 +77,7 @@ export default async function AlertasPage({
     .select('id, tipo, mensagem, lido, created_at, referencia_card_id, referencia_path')
     .eq('user_id', user!.id)
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(500);
 
   // Enrichment sirene: Q1 + Q3 em paralelo, depois Q2 dependente de Q1
   const interacaoIdsSet = new Set<string>();

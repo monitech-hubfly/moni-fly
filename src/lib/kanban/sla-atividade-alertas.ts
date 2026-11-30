@@ -7,7 +7,6 @@ import {
 } from '@/lib/kanban/chamados-notificacoes';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const JANELA_DEDUPE_HORAS = 24;
 
 type TopicoSlaRow = {
   id: number;
@@ -46,20 +45,21 @@ function responsaveisDeRow(row: {
   return [...ids];
 }
 
-async function jaNotificadoNasUltimas24h(
+async function jaExisteAlertaNaoLido(
   db: ReturnType<typeof createAdminClient>,
   userId: string,
   tipo: AlertaKanbanAtividadeTipo,
   referenciaPath: string,
 ): Promise<boolean> {
-  const desde = new Date(Date.now() - JANELA_DEDUPE_HORAS * 60 * 60 * 1000).toISOString();
+  // Verifica se já existe um alerta NÃO LIDO do mesmo tipo/path para o usuário.
+  // Independente de quando foi criado — evita acúmulo diário infinito.
   const { data } = await db
     .from('alertas')
     .select('id')
     .eq('user_id', userId)
     .eq('tipo', tipo)
     .eq('referencia_path', referenciaPath)
-    .gte('created_at', desde)
+    .eq('lido', false)
     .limit(1)
     .maybeSingle();
   return Boolean(data?.id);
@@ -75,7 +75,7 @@ async function inserirAlertaSla(
     referenciaPath: string;
   },
 ): Promise<void> {
-  const duplicada = await jaNotificadoNasUltimas24h(db, params.userId, params.tipo, params.referenciaPath);
+  const duplicada = await jaExisteAlertaNaoLido(db, params.userId, params.tipo, params.referenciaPath);
   if (duplicada) return;
 
   const { error } = await db.from('alertas').insert({
