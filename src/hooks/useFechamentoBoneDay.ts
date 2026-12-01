@@ -176,7 +176,7 @@ export function useFechamentoBoneDay(
 
         // Bug 4 fix: incluir profile_id e data para agrupar por pessoa × semana
         supabase.from('carometro_status_diario')
-          .select('profile_id, data, sirene, engajamento, indicadores')
+          .select('profile_id, data, sirene, engajamento, indicadores, indicadores_previa')
           .eq('area_id', areaId)
           .gte('data', primeiroDia)
           .lte('data', ultimoDia),
@@ -239,7 +239,7 @@ export function useFechamentoBoneDay(
 
       // Carômetro acumulado — último snapshot por pessoa por semana, depois soma todos.
       // Fórmulas sincronizadas com carometro-status-snapshot.ts (fonte da verdade).
-      type StatusRow = { profile_id: string; data: string; sirene: unknown; engajamento: unknown; indicadores: unknown };
+      type StatusRow = { profile_id: string; data: string; sirene: unknown; engajamento: unknown; indicadores: unknown; indicadores_previa: unknown };
       const statusArr = (statusRes.data ?? []) as StatusRow[];
 
       if (statusArr.length > 0) {
@@ -293,11 +293,13 @@ export function useFechamentoBoneDay(
           ? snapshots.filter(r => isoWeek(new Date(`${r.data}T12:00:00`)) >= indSemanaMin)
           : snapshots;
 
+        // Usa indicadores_previa.media (delivery real: 0% para toda meta aberta).
+        // Fallback para indicadores.media em snapshots antigos que não têm o campo previa.
         const indMedias = snapshotsInd
           .map(r => {
-            const ind = r.indicadores as Record<string, unknown> | null;
-            if (!ind || typeof ind !== 'object') return null;
-            const v = ind.media;
+            const indRaw = (r.indicadores_previa ?? r.indicadores) as Record<string, unknown> | null;
+            if (!indRaw || typeof indRaw !== 'object') return null;
+            const v = indRaw.media;
             return typeof v === 'number' ? Math.round(v) : null;
           })
           .filter((v): v is number => v !== null);

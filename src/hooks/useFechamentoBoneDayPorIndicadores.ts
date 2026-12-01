@@ -126,6 +126,7 @@ type StatusRow = {
   sirene: unknown;
   engajamento: unknown;
   indicadores: unknown;
+  indicadores_previa: unknown;
 };
 
 const INDICADORES_SEMANA_MIN: Record<string, number> = { '2026-08': 34 };
@@ -177,6 +178,8 @@ function calcularScoresArea(
     engScores.length > 0 ? Math.round(engScores.reduce((a, b) => a + b, 0) / engScores.length) : null;
 
   // Indicadores — média das médias (por snapshot)
+  // Usa indicadores_previa.media (delivery real: 0% para toda meta aberta).
+  // Fallback para indicadores.media em snapshots antigos que não têm o campo previa.
   const indSemanaMin = INDICADORES_SEMANA_MIN[mes] ?? null;
   const snapshotsInd =
     indSemanaMin !== null
@@ -184,9 +187,9 @@ function calcularScoresArea(
       : snapshots;
   const indMedias = snapshotsInd
     .map(r => {
-      const ind = r.indicadores as Record<string, unknown> | null;
-      if (!ind || typeof ind !== 'object') return null;
-      const v = ind.media;
+      const indRaw = (r.indicadores_previa ?? r.indicadores) as Record<string, unknown> | null;
+      if (!indRaw || typeof indRaw !== 'object') return null;
+      const v = indRaw.media;
       return typeof v === 'number' ? Math.round(v) : null;
     })
     .filter((v): v is number => v !== null);
@@ -228,7 +231,7 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
       const [statusRes, objRes, blockersRes, fechRes] = await Promise.all([
         supabase
           .from('carometro_status_diario')
-          .select('area_id, profile_id, data, sirene, engajamento, indicadores')
+          .select('area_id, profile_id, data, sirene, engajamento, indicadores, indicadores_previa')
           .gte('data', primeiroDia)
           .lte('data', ultimoDia),
 
