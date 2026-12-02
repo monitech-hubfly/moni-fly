@@ -50,3 +50,45 @@ export function tierFilha(dataFim: string | null, concluidoEmData: string | null
   if (dias <= 14) return 50;
   return 20;
 }
+
+/**
+ * Score IND de uma Meta Mãe — mesma regra do Meu Carômetro (tracking / resultado real).
+ * - Concluída → tier por atraso (100/75/50/20)
+ * - Aberta e ainda no prazo → 100
+ * - Aberta e prazo vencido → 0
+ * - Recorrente: prazo = última sexta útil do mês
+ * - Atingível-projeto: prazo = data_fim (capado na última sexta); sem data_fim → última sexta
+ */
+export function scoreIndicadorMetaMae(opts: {
+  tipo: string | null;
+  data_fim: string | null;
+  status: string;
+  concluido?: boolean | null;
+  concluido_em: string | null;
+  ano: number;
+  mes: number; // 1-indexed
+  hoje?: Date;
+}): number {
+  const hoje = opts.hoje ?? new Date();
+  const deadlineMax = ultimaSextaUtilDoMes(opts.ano, opts.mes);
+  const tipo = (opts.tipo ?? '').toLowerCase();
+  const isConcluido = opts.concluido === true || opts.status === 'concluido';
+  const concluidoEm = opts.concluido_em;
+
+  let deadline: Date;
+  if (tipo === 'recorrente') {
+    deadline = deadlineMax;
+  } else if (!opts.data_fim) {
+    deadline = deadlineMax;
+  } else {
+    const dataFimDate = new Date(opts.data_fim.slice(0, 10) + 'T23:59:59');
+    deadline = dataFimDate > deadlineMax ? deadlineMax : dataFimDate;
+  }
+
+  if (isConcluido && concluidoEm) {
+    return tierPorAtraso(String(concluidoEm).slice(0, 10), deadline);
+  }
+  // Aberta: 100 enquanto no prazo; 0 depois do deadline
+  const hojeMid = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return hojeMid.getTime() <= deadline.getTime() ? 100 : 0;
+}
