@@ -82,6 +82,7 @@ export function ModalNovoChamado({ onClose, onSuccess, initialCard }: Props) {
   const [cardOpcoes, setCardOpcoes] = useState<SireneVinculoCardBuscaItem[]>([]);
   const [carregandoCards, setCarregandoCards] = useState(false);
   const [cardVinculo, setCardVinculo] = useState<SireneVinculoCardBuscaItem | null>(initialCard ?? null);
+  const [buscaCard, setBuscaCard] = useState('');
 
   useEffect(() => {
     void (async () => {
@@ -125,14 +126,24 @@ export function ModalNovoChamado({ onClose, onSuccess, initialCard }: Props) {
   useEffect(() => {
     if (!funilSelecionado) {
       setCardOpcoes([]);
+      setBuscaCard('');
       return;
     }
+    setBuscaCard('');
     setCarregandoCards(true);
     buscarCardsParaNovoChamadoSirene('', funilSelecionado.id).then((r) => {
       setCarregandoCards(false);
       setCardOpcoes(r.ok ? r.items : []);
     });
   }, [funilSelecionado]);
+
+  const cardOpcoesVisiveis = useMemo(() => {
+    const termo = buscaCard.trim().toLowerCase();
+    if (!termo) return cardOpcoes;
+    return cardOpcoes.filter((c) =>
+      (c.titulo + ' ' + (c.etapa ?? '')).toLowerCase().includes(termo),
+    );
+  }, [cardOpcoes, buscaCard]);
 
   // ── Carrega ausências dos responsáveis da 1ª atividade para hoje ──────────
   const primeiraAtivRespIds = atividades[0]?.responsaveisIds ?? [];
@@ -186,6 +197,7 @@ export function ModalNovoChamado({ onClose, onSuccess, initialCard }: Props) {
     setCardVinculo(null);
     setFunilSelecionado(null);
     setGrupoSelecionado(null);
+    setBuscaCard('');
     setError(null);
   }
 
@@ -464,19 +476,31 @@ export function ModalNovoChamado({ onClose, onSuccess, initialCard }: Props) {
                     <div className="flex items-center gap-2 mb-1">
                       <button
                         type="button"
-                        onClick={() => { setFunilSelecionado(null); setCardVinculo(null); }}
+                        onClick={() => { setFunilSelecionado(null); setCardVinculo(null); setBuscaCard(''); }}
                         className="text-xs text-stone-500 hover:text-stone-700 hover:underline"
                       >
                         ← {funilSelecionado.nome}
                       </button>
                     </div>
+                    {!carregandoCards && cardOpcoes.length > 0 && (
+                      <input
+                        type="search"
+                        value={buscaCard}
+                        onChange={(e) => setBuscaCard(e.target.value)}
+                        placeholder="Buscar card por nome, etapa..."
+                        className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm mb-1"
+                        autoFocus
+                      />
+                    )}
                     <ul className="mt-1 max-h-48 overflow-auto rounded-lg border border-stone-200 bg-white py-1 shadow">
                       {carregandoCards ? (
                         <li className="px-3 py-2 text-sm text-stone-500">Carregando cards…</li>
-                      ) : cardOpcoes.length === 0 ? (
-                        <li className="px-3 py-2 text-sm text-stone-400">Nenhum card encontrado.</li>
+                      ) : cardOpcoesVisiveis.length === 0 ? (
+                        <li className="px-3 py-2 text-sm text-stone-400">
+                          {buscaCard.trim() ? `Nenhum card encontrado para "${buscaCard}".` : 'Nenhum card encontrado.'}
+                        </li>
                       ) : (
-                        cardOpcoes.map((c) => (
+                        cardOpcoesVisiveis.map((c) => (
                           <li key={`${c.origem}-${c.card_id ?? c.processo_id}`}>
                             <button
                               type="button"
@@ -493,6 +517,11 @@ export function ModalNovoChamado({ onClose, onSuccess, initialCard }: Props) {
                         ))
                       )}
                     </ul>
+                    {buscaCard.trim() && !carregandoCards && (
+                      <p className="mt-1 text-xs text-stone-400">
+                        {cardOpcoesVisiveis.length} de {cardOpcoes.length} cards
+                      </p>
+                    )}
                   </div>
                 )}
               </>

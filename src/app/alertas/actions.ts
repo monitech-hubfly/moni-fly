@@ -18,6 +18,7 @@ export async function marcarAlertaLido(alertaId: string): Promise<ActionResult> 
     .eq('id', alertaId)
     .eq('user_id', user.id);
   if (error) return { ok: false, error: error.message };
+  revalidatePath('/alertas');
   return { ok: true };
 }
 
@@ -74,5 +75,6 @@ export async function marcarTodosLido(categoriaAtiva: string, prioridadeAtiva?: 
 
   const { error } = await supabase.from('alertas').update({ lido: true }).in('id', ids);
   if (error) return { ok: false, error: error.message };
+  revalidatePath('/alertas');
   return { ok: true };
 }
