@@ -1,7 +1,7 @@
 /**
- * Funções de scoring compartilhadas entre useMeuCarometro (browser)
- * e carometro-status-snapshot (cron/API).
- * Mantê-las aqui garante paridade permanente entre as duas engines.
+ * Funções de scoring compartilhadas entre useMeuCarometro (browser),
+ * carometro-status-snapshot (cron/API) e fechamento-scores (Fechamento Boné Day).
+ * Mantê-las aqui garante paridade permanente entre as engines.
  */
 
 /**
@@ -14,6 +14,57 @@ export function ultimaSextaUtilDoMes(ano: number, mes: number): Date {
   const dow = ultimo.getDay();           // 0=Dom … 5=Sex … 6=Sáb
   ultimo.setDate(ultimo.getDate() - (dow + 2) % 7); // recua até a sexta
   return ultimo;
+}
+
+/** Última sexta-feira do mês como "YYYY-MM-DD" (independente de fuso). */
+export function ultimaSextaUtilDoMesStr(ano: number, mes: number): string {
+  const d = ultimaSextaUtilDoMes(ano, mes);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+const FORMATADOR_BRASILIA = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Data civil em Brasília ("YYYY-MM-DD").
+ * - String só com data ("YYYY-MM-DD") é devolvida como está (não tem horário para converter).
+ * - Timestamp (string ISO ou Date) é convertido para o dia de Brasília, para que uma
+ *   conclusão às 22h não seja contada como do dia seguinte (UTC).
+ */
+export function dataBrasilia(valor: Date | string = new Date()): string {
+  let d: Date;
+  if (typeof valor === 'string') {
+    const s = valor.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    d = new Date(s);
+    if (Number.isNaN(d.getTime())) return s.slice(0, 10);
+  } else {
+    d = valor;
+  }
+  const partes = FORMATADOR_BRASILIA.formatToParts(d);
+  const parte = (tipo: string) => partes.find(p => p.type === tipo)?.value ?? '';
+  return `${parte('year')}-${parte('month')}-${parte('day')}`;
+}
+
+/** Diferença em dias entre duas datas "YYYY-MM-DD" (a − b). */
+export function diasEntreDatas(a: string, b: string): number {
+  const [ya, ma, da] = a.slice(0, 10).split('-').map(Number);
+  const [yb, mb, db] = b.slice(0, 10).split('-').map(Number);
+  return Math.round((Date.UTC(ya, ma - 1, da) - Date.UTC(yb, mb - 1, db)) / 86_400_000);
+}
+
+/** Pontuação por dias de atraso: ≤0 → 100, 1–6 → 75, 7–14 → 50, 15+ → 20. */
+export function tierPorDias(dias: number): number {
+  if (dias <= 0)  return 100;
+  if (dias <= 6)  return 75;
+  if (dias <= 14) return 50;
+  return 20;
 }
 
 /**
@@ -29,10 +80,7 @@ export function ultimaSextaUtilDoMes(ano: number, mes: number): Date {
 export function tierPorAtraso(concluidoEm: string, deadline: Date): number {
   const conc = new Date(concluidoEm.slice(0, 10) + 'T00:00:00');
   const dias = Math.floor((conc.getTime() - deadline.getTime()) / 86_400_000);
-  if (dias <= 0)  return 100;
-  if (dias <= 6)  return 75;
-  if (dias <= 14) return 50;
-  return 20;
+  return tierPorDias(dias);
 }
 
 /**
@@ -45,19 +93,80 @@ export function tierFilha(dataFim: string | null, concluidoEmData: string | null
   const prazo = new Date(dataFim + 'T00:00:00');
   const conc  = new Date(concluidoEmData.slice(0, 10) + 'T00:00:00');
   const dias  = Math.floor((conc.getTime() - prazo.getTime()) / 86_400_000);
-  if (dias <= 0)  return 100;
-  if (dias <= 6)  return 75;
-  if (dias <= 14) return 50;
-  return 20;
+  return tierPorDias(dias);
 }
 
 /**
- * Score IND de uma Meta Mãe — mesma regra do Meu Carômetro (tracking / resultado real).
+ * Prazo de uma Meta Mãe para o IND, como "YYYY-MM-DD".
+ * - Recorrente: última sexta-feira do mês.
+ * - Atingível-projeto: data_fim, nunca depois da última sexta-feira do mês.
+ * - Sem data_fim: última sexta-feira do mês.
+ */
+export function prazoMetaMae(
+  tipo: string | null,
+  dataFim: string | null,
+  ano: number,
+  mes: number, // 1-indexed
+): string {
+  const maximo = ultimaSextaUtilDoMesStr(ano, mes);
+  if ((tipo ?? '').toLowerCase() === 'recorrente' || !dataFim) return maximo;
+  const fim = String(dataFim).slice(0, 10);
+  return fim > maximo ? maximo : fim;
+}
+
+export type AvaliacaoMetaMae = {
+  /** Nota "real": concluída → tier; aberta → 100 no prazo, 0 depois. */
+  score: number;
+  /** Nota "se o Boné Day fechasse agora": concluída → tier; aberta → 0. */
+  previa: number;
+  prazo: string;
+  concluida: boolean;
+  /** Dia (Brasília) da conclusão, quando concluída com data. */
+  concluidaEm: string | null;
+  diasAtraso: number | null;
+};
+
+/**
+ * Avaliação IND de uma Meta Mãe — regra única usada no Meu Carômetro, no snapshot
+ * diário e no Fechamento Boné Day. Compara apenas datas (dia de Brasília).
+ */
+export function avaliarMetaMae(opts: {
+  tipo: string | null;
+  data_fim: string | null;
+  status: string;
+  concluido?: boolean | null;
+  concluido_em: string | null;
+  ano: number;
+  mes: number; // 1-indexed
+  hoje?: Date;
+}): AvaliacaoMetaMae {
+  const prazo = prazoMetaMae(opts.tipo, opts.data_fim, opts.ano, opts.mes);
+  const marcadaConcluida = opts.concluido === true || opts.status === 'concluido';
+
+  if (marcadaConcluida && opts.concluido_em) {
+    const concluidaEm = dataBrasilia(String(opts.concluido_em));
+    const diasAtraso = diasEntreDatas(concluidaEm, prazo);
+    const score = tierPorDias(diasAtraso);
+    return { score, previa: score, prazo, concluida: true, concluidaEm, diasAtraso };
+  }
+
+  // Aberta (ou concluída sem data registrada): 100 enquanto no prazo; 0 depois.
+  const hoje = dataBrasilia(opts.hoje ?? new Date());
+  return {
+    score: hoje <= prazo ? 100 : 0,
+    previa: 0,
+    prazo,
+    concluida: false,
+    concluidaEm: null,
+    diasAtraso: null,
+  };
+}
+
+/**
+ * Score IND de uma Meta Mãe (nota "real").
  * - Concluída → tier por atraso (100/75/50/20)
  * - Aberta e ainda no prazo → 100
  * - Aberta e prazo vencido → 0
- * - Recorrente: prazo = última sexta útil do mês
- * - Atingível-projeto: prazo = data_fim (capado na última sexta); sem data_fim → última sexta
  */
 export function scoreIndicadorMetaMae(opts: {
   tipo: string | null;
@@ -69,26 +178,5 @@ export function scoreIndicadorMetaMae(opts: {
   mes: number; // 1-indexed
   hoje?: Date;
 }): number {
-  const hoje = opts.hoje ?? new Date();
-  const deadlineMax = ultimaSextaUtilDoMes(opts.ano, opts.mes);
-  const tipo = (opts.tipo ?? '').toLowerCase();
-  const isConcluido = opts.concluido === true || opts.status === 'concluido';
-  const concluidoEm = opts.concluido_em;
-
-  let deadline: Date;
-  if (tipo === 'recorrente') {
-    deadline = deadlineMax;
-  } else if (!opts.data_fim) {
-    deadline = deadlineMax;
-  } else {
-    const dataFimDate = new Date(opts.data_fim.slice(0, 10) + 'T23:59:59');
-    deadline = dataFimDate > deadlineMax ? deadlineMax : dataFimDate;
-  }
-
-  if (isConcluido && concluidoEm) {
-    return tierPorAtraso(String(concluidoEm).slice(0, 10), deadline);
-  }
-  // Aberta: 100 enquanto no prazo; 0 depois do deadline
-  const hojeMid = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-  return hojeMid.getTime() <= deadline.getTime() ? 100 : 0;
+  return avaliarMetaMae(opts).score;
 }

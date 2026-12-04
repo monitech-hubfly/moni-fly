@@ -408,6 +408,19 @@ function TabelaGrupo({
             <tr key={area.id}>
               <td style={{ ...tdStyle, fontWeight: 600, color: 'var(--moni-text-primary)', fontSize: '18px', verticalAlign: 'middle' }}>
                 {area.nome}
+                {area.alertas.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', marginTop: '8px' }}>
+                    {area.alertas.map(alerta => (
+                      <span
+                        key={alerta}
+                        className="moni-tag-atencao"
+                        style={{ whiteSpace: 'normal', textAlign: 'left' }}
+                      >
+                        {alerta}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </td>
               <td style={{ ...tdStyle, verticalAlign: 'middle' }}>
                 <ColunaResultado scores={area.scores} />

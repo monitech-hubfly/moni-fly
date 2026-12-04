@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isoWeek } from '@/utils/periodos';
-import { ultimaSextaUtilDoMes, tierPorAtraso, tierFilha } from '@/lib/carometro/scoring-utils';
+import { avaliarMetaMae, tierFilha } from '@/lib/carometro/scoring-utils';
 
 // ── Tipos de evidência (espelhados em useMeuCarometro.ts) ────────────────────
 export type SireneTopicoDetalhe = {
@@ -357,22 +357,19 @@ export async function gerarSnapshotCarometro(
     if (objIds.length > 0) {
       const { data: metasData } = await db
         .from('objetivos')
-        .select('id, descricao, tipo, data_fim, status, concluido_em')
+        .select('id, descricao, tipo, data_fim, status, concluido_em_data')
         .in('id', objIds)
         .eq('mes', mesAtualInd)
         .in('status', ['ativo', 'relancada', 'concluido']);
 
       type MetaMaeRow = {
         id: string; descricao: string; tipo: string;
-        data_fim: string | null; status: string; concluido_em: string | null;
+        data_fim: string | null; status: string; concluido_em_data: string | null;
       };
       const metas = (metasData ?? []) as MetaMaeRow[];
 
       if (metas.length > 0) {
         const objRespMap = new Map(objRespRows.map(r => [r.objetivo_id, r]));
-
-        // Deadline máximo do ciclo — nenhuma meta pode ultrapassar a última sexta útil
-        const deadlineMaxCiclo = ultimaSextaUtilDoMes(anoAtualInd, mesNumInd);
 
         const scoresTracking: number[] = []; // tracking: 100% enquanto no prazo
         const scoresPrevia:   number[] = []; // prévia:   0% para toda aberta
@@ -383,63 +380,43 @@ export async function gerarSnapshotCarometro(
           const resp = objRespMap.get(meta.id);
           const tipo = (meta.tipo ?? '').toLowerCase();
 
-          let deadline: Date;
-          let deadlineStr: string;
-          if (tipo === 'recorrente') {
-            deadline    = deadlineMaxCiclo;
-            deadlineStr = deadline.toISOString().slice(0, 10);
-          } else {
-            if (!meta.data_fim) {
-              // Sem prazo definido → 100% tracking / 0% prévia (aberta)
-              scoresTracking.push(100);
-              scoresPrevia.push(0);
-              const baseItem: IndicadorDetalhe = {
-                id: meta.id, nome: meta.descricao, tipo,
-                deadline_calculada: null, status: meta.status,
-                isConcluido: false, concluido_em: null,
-                dias_atraso: null, tier: 'sem_prazo', percentual: 100,
-              };
-              porIndicadorTracking.push(baseItem);
-              porIndicadorPrevia.push({ ...baseItem, percentual: 0 });
-              continue;
-            }
-            const dataFimDate = new Date(meta.data_fim + 'T23:59:59');
-            // Trava: deadline não pode ultrapassar o último dia útil do ciclo
-            deadline    = dataFimDate > deadlineMaxCiclo ? deadlineMaxCiclo : dataFimDate;
-            deadlineStr = deadline.toISOString().slice(0, 10);
-          }
-
+          // Regra única (mesma do Meu Carômetro e do Fechamento Boné Day):
+          // - prazo: recorrente ou sem data_fim → última sexta do mês;
+          //          projeto → data_fim, nunca além da última sexta do mês
+          // - concluída: tier por atraso (100/75/50/20), igual em tracking e prévia
+          // - aberta: tracking 100% no prazo / 0% vencida; prévia sempre 0%
           const isConcluido = resp?.concluido === true || meta.status === 'concluido';
-          const concluidoEm = resp?.concluido_em ?? null;
+          // Fallback: meta encerrada globalmente guarda a data em objetivos.concluido_em_data
+          const concluidoEm = resp?.concluido_em ?? meta.concluido_em_data ?? null;
+          const avaliacao = avaliarMetaMae({
+            tipo: meta.tipo,
+            data_fim: meta.data_fim,
+            status: meta.status,
+            concluido: resp?.concluido,
+            concluido_em: concluidoEm,
+            ano: anoAtualInd,
+            mes: mesNumInd,
+            hoje,
+          });
 
-          let scoreTracking: number;
-          let scorePrevia: number;
+          const da = avaliacao.diasAtraso;
           let tier: string;
-          let da: number | null = null;
-
-          if (isConcluido && concluidoEm) {
-            scoreTracking = tierPorAtraso(concluidoEm, deadline);
-            scorePrevia   = scoreTracking; // concluída: mesmo valor nos dois
-            da = Math.floor(
-              (new Date(concluidoEm.slice(0, 10) + 'T00:00:00').getTime() - deadline.getTime()) / 86_400_000
-            );
+          if (avaliacao.concluida && da !== null) {
             tier = da <= 0 ? 'no_prazo' : da <= 6 ? 'T1' : da <= 14 ? 'T2' : 'T3';
           } else {
-            scoreTracking = hoje <= deadline ? 100 : 0;
-            scorePrevia   = 0; // aberta = sempre 0 na prévia
-            tier = hoje <= deadline ? 'em_aberto_no_prazo' : 'em_aberto_vencido';
+            tier = avaliacao.score === 100 ? 'em_aberto_no_prazo' : 'em_aberto_vencido';
           }
 
-          scoresTracking.push(scoreTracking);
-          scoresPrevia.push(scorePrevia);
+          scoresTracking.push(avaliacao.score);
+          scoresPrevia.push(avaliacao.previa);
           const itemTracking: IndicadorDetalhe = {
             id: meta.id, nome: meta.descricao, tipo,
-            deadline_calculada: deadlineStr, status: meta.status,
+            deadline_calculada: avaliacao.prazo, status: meta.status,
             isConcluido, concluido_em: concluidoEm,
-            dias_atraso: da, tier, percentual: scoreTracking,
+            dias_atraso: da, tier, percentual: avaliacao.score,
           };
           porIndicadorTracking.push(itemTracking);
-          porIndicadorPrevia.push({ ...itemTracking, percentual: scorePrevia });
+          porIndicadorPrevia.push({ ...itemTracking, percentual: avaliacao.previa });
         }
 
         const avg = (arr: number[]) => arr.length > 0

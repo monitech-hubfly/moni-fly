@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { semanasIsoNoIntervalo, isoWeek } from '@/utils/periodos';
-import { scoreIndicadorMetaMae } from '@/lib/carometro/scoring-utils';
+import { semanasIsoNoIntervalo } from '@/utils/periodos';
+import type { ScoresFechamentoArea } from '@/lib/carometro/fechamento-scores';
 
 export type MetaBone = {
   id: string;
@@ -145,10 +145,10 @@ export function useFechamentoBoneDay(
       const semanaInicio = semanas.length > 0 ? Math.min(...semanas) : 0;
       const semanaFim    = semanas.length > 0 ? Math.max(...semanas) : 0;
 
-      const [objMesRes, objProxRes, ganttRes, statusRes, fechRes, blockersRes] = await Promise.all([
+      const [objMesRes, objProxRes, ganttRes, scoresRes, fechRes, blockersRes] = await Promise.all([
         // Bug 1 fix: filtrar por mês específico (campo objetivos.mes)
         supabase.from('objetivos')
-          .select('id, descricao, tipo, is_chave, meta_unidade, status, data_fim, concluido_em')
+          .select('id, descricao, tipo, is_chave, meta_unidade, status')
           .eq('area_id', areaId)
           .eq('mes', mes)
           .in('status', ['ativo', 'concluido', 'relancada', 'arquivado'])
@@ -175,12 +175,12 @@ export function useFechamentoBoneDay(
               .lte('semana_ano_inicio', semanaFim)
           : Promise.resolve({ data: [], error: null }),
 
-        // Bug 4 fix: incluir profile_id e data para agrupar por pessoa × semana
-        supabase.from('carometro_status_diario')
-          .select('profile_id, data, sirene, engajamento')
-          .eq('area_id', areaId)
-          .gte('data', primeiroDia)
-          .lte('data', ultimoDia),
+        // IND / ENG / SIR: cálculo único no servidor (mesmos números para todos os usuários
+        // e iguais aos do Fechamento por Indicadores)
+        fetch(
+          `/api/carometro/fechamento-scores?mes=${encodeURIComponent(mes)}&area_id=${encodeURIComponent(areaId)}`,
+          { cache: 'no-store' },
+        ),
 
         // bone_day_fechamento usa coluna "mes" (text), não "data"
         supabase.from('bone_day_fechamento')
@@ -201,7 +201,6 @@ export function useFechamentoBoneDay(
       type ObjRow = {
         id: string; descricao: string; tipo: string | null; is_chave: boolean | null;
         meta_unidade: string | null; status: string;
-        data_fim?: string | null; concluido_em?: string | null;
       };
       const toMeta = (o: ObjRow): MetaBone => ({
         id: o.id, descricao: o.descricao, tipo: o.tipo,
@@ -210,18 +209,6 @@ export function useFechamentoBoneDay(
       const metasMesRows = (objMesRes.data ?? []) as ObjRow[];
       setMetasMes(metasMesRows.map(toMeta));
       setMetasProximo(((objProxRes.data ?? []) as ObjRow[]).map(toMeta));
-
-      // Responsáveis das Metas Mães (para IND)
-      const metaIdsMes = metasMesRows.map(o => o.id);
-      type RespRow = { objetivo_id: string; profile_id: string; concluido: boolean | null; concluido_em: string | null };
-      let responsaveis: RespRow[] = [];
-      if (metaIdsMes.length > 0) {
-        const { data: respData } = await supabase
-          .from('objetivo_responsaveis')
-          .select('objetivo_id, profile_id, concluido, concluido_em')
-          .in('objetivo_id', metaIdsMes);
-        responsaveis = (respData ?? []) as RespRow[];
-      }
 
       // Comportamentos: acao_id → tarefa_id → nome, agrupado por tarefa
       type GanttRow = { acao_id: string; tempo_estimado_horas: number | null };
@@ -255,108 +242,33 @@ export function useFechamentoBoneDay(
         setComportamentos([]);
       }
 
-      // ENG + SIR — média semanal dos snapshots (inalterado).
-      // IND — estado final das Metas Mães (mesma regra do Meu Carômetro).
-      type StatusRow = { profile_id: string; data: string; sirene: unknown; engajamento: unknown };
-      const statusArr = (statusRes.data ?? []) as StatusRow[];
-
-      let sireneScore: number | null = null;
-      let engScore: number | null = null;
-
-      if (statusArr.length > 0) {
-        const porSemanaProfile = new Map<number, Map<string, StatusRow>>();
-        for (const r of statusArr) {
-          const semana = isoWeek(new Date(`${r.data}T12:00:00`));
-          if (!porSemanaProfile.has(semana)) porSemanaProfile.set(semana, new Map());
-          const profMap = porSemanaProfile.get(semana)!;
-          const existing = profMap.get(r.profile_id);
-          if (!existing || r.data > existing.data) profMap.set(r.profile_id, r);
-        }
-        const snapshots: StatusRow[] = [];
-        for (const profMap of porSemanaProfile.values()) {
-          for (const snap of profMap.values()) snapshots.push(snap);
-        }
-
-        const sireneScores = snapshots
-          .map(r => {
-            const s = r.sirene as Record<string, unknown> | null;
-            if (!s || typeof s !== 'object') return null;
-            const v = s.score;
-            return typeof v === 'number' ? Math.round(v) : null;
-          })
-          .filter((v): v is number => v !== null);
-        sireneScore = sireneScores.length > 0
-          ? Math.round(sireneScores.reduce((a, b) => a + b, 0) / sireneScores.length)
-          : null;
-
-        const engScores = snapshots
-          .map(r => {
-            const e = r.engajamento as Record<string, unknown> | null;
-            if (!e || typeof e !== 'object') return null;
-            const v = e.score;
-            return typeof v === 'number' ? Math.round(v) : null;
-          })
-          .filter((v): v is number => v !== null);
-        engScore = engScores.length > 0
-          ? Math.round(engScores.reduce((a, b) => a + b, 0) / engScores.length)
-          : null;
+      // IND / ENG / SIR — vêm do cálculo único no servidor (lib/carometro/fechamento-scores).
+      const scoresJson = (await scoresRes.json().catch(() => null)) as
+        | { areas?: Record<string, ScoresFechamentoArea>; error?: string }
+        | null;
+      if (!scoresRes.ok || !scoresJson?.areas) {
+        throw new Error(scoresJson?.error ?? 'Não foi possível calcular as notas do fechamento');
       }
+      const s = scoresJson.areas[areaId];
 
-      // IND — recalcular direto das Metas Mães do mês
-      const [anoInd, mesInd] = mes.split('-').map(Number);
-      const respPorMeta = new Map<string, RespRow[]>();
-      for (const r of responsaveis) {
-        if (!respPorMeta.has(r.objetivo_id)) respPorMeta.set(r.objetivo_id, []);
-        respPorMeta.get(r.objetivo_id)!.push(r);
+      // Nota de rodapé: observação do cálculo e avisos de cadastro que afetam a nota
+      const avisos: string[] = [];
+      if (s?.nota) avisos.push(s.nota);
+      if (s && s.metasSemResponsavel > 0) {
+        avisos.push(
+          s.metasSemResponsavel === 1
+            ? '1 meta sem responsável, fora da nota de Indicadores'
+            : `${s.metasSemResponsavel} metas sem responsável, fora da nota de Indicadores`,
+        );
       }
-      const scoresPorPessoa = new Map<string, number[]>();
-      for (const meta of metasMesRows) {
-        if (meta.status === 'arquivado') continue;
-        const resps = respPorMeta.get(meta.id) ?? [];
-        if (resps.length === 0) {
-          const score = scoreIndicadorMetaMae({
-            tipo: meta.tipo,
-            data_fim: meta.data_fim ?? null,
-            status: meta.status,
-            concluido: meta.status === 'concluido',
-            concluido_em: meta.concluido_em ?? null,
-            ano: anoInd,
-            mes: mesInd,
-          });
-          if (!scoresPorPessoa.has('__area__')) scoresPorPessoa.set('__area__', []);
-          scoresPorPessoa.get('__area__')!.push(score);
-          continue;
-        }
-        for (const resp of resps) {
-          const score = scoreIndicadorMetaMae({
-            tipo: meta.tipo,
-            data_fim: meta.data_fim ?? null,
-            status: meta.status,
-            concluido: resp.concluido,
-            concluido_em: resp.concluido_em ?? meta.concluido_em ?? null,
-            ano: anoInd,
-            mes: mesInd,
-          });
-          if (!scoresPorPessoa.has(resp.profile_id)) scoresPorPessoa.set(resp.profile_id, []);
-          scoresPorPessoa.get(resp.profile_id)!.push(score);
-        }
-      }
-      let indScore: number | null = null;
-      if (scoresPorPessoa.size > 0) {
-        const indPessoas: number[] = [];
-        for (const scores of scoresPorPessoa.values()) {
-          if (scores.length === 0) continue;
-          indPessoas.push(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length));
-        }
-        indScore = indPessoas.length > 0
-          ? Math.round(indPessoas.reduce((a, b) => a + b, 0) / indPessoas.length)
-          : 0;
-      } else if (statusArr.length > 0) {
-        indScore = 0; // tem carômetro mas sem Meta Mãe → 0%
-      }
+      if (s?.semMembros) avisos.push('Área sem pessoas cadastradas: Engajamento e Sirene sem dados');
 
-      setIndicadoresNota(null);
-      setIndicadores({ sirene: sireneScore, engajamento: engScore, indicadores: indScore });
+      setIndicadoresNota(avisos.length > 0 ? avisos.join(' · ') : null);
+      setIndicadores({
+        sirene: s?.sirene ?? null,
+        engajamento: s?.engajamento ?? null,
+        indicadores: s?.indicadores ?? null,
+      });
 
       // Bug 3 fix: enriquecer blockers com descrição da meta
       type BlockerRow = { id: string; descricao: string; objetivo_id: string | null };
@@ -392,7 +304,7 @@ export function useFechamentoBoneDay(
     } finally {
       setIsLoading(false);
     }
-  }, [supabase, areaId, effectiveProfileId, mes]);
+  }, [supabase, areaId, mes]);
 
   useEffect(() => { carregar(); }, [carregar]);
 

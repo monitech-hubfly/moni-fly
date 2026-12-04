@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { isoWeek, isoWeekYear } from '@/utils/periodos';
 import { useSimulacaoUsuario } from '@/components/carometro/todo/SeletorUsuarioAdmin';
-import { ultimaSextaUtilDoMes, tierPorAtraso, tierFilha } from '@/lib/carometro/scoring-utils';
+import { avaliarMetaMae, tierFilha } from '@/lib/carometro/scoring-utils';
 
 // ── Tipos de evidência ────────────────────────────────────────────────────────
 
@@ -183,11 +183,16 @@ export function useMeuCarometro(): UseMeuCarometroResult {
         areaId   = simAreaId;
         nomeUsuario = simNome;
       } else {
-        const { data: areaPessoa } = await supabase
+        // Uma pessoa pode ter mais de um vínculo (ex.: duas áreas): usa o vínculo ativo mais antigo.
+        // (.maybeSingle() falhava com mais de uma linha e deixava a área vazia.)
+        const { data: areaPessoaRows } = await supabase
           .from('area_pessoas')
           .select('area_id, nome')
           .eq('profile_id', user.id)
-          .maybeSingle();
+          .order('ativo', { ascending: false, nullsFirst: false })
+          .order('criado_em', { ascending: true })
+          .limit(1);
+        const areaPessoa = (areaPessoaRows ?? [])[0] as { area_id?: string | null; nome?: string | null } | undefined;
         areaId      = (areaPessoa?.area_id as string | null) ?? null;
         nomeUsuario = (areaPessoa?.nome    as string | null) ?? null;
       }
@@ -578,14 +583,14 @@ export function useMeuCarometro(): UseMeuCarometroResult {
           // 2. Detalhes das Metas Mãe do mês vigente (ativo, relancada, concluido)
           const { data: metasData } = await supabase
             .from('objetivos')
-            .select('id, descricao, tipo, data_fim, status, concluido_em')
+            .select('id, descricao, tipo, data_fim, status, concluido_em_data')
             .in('id', objIds)
             .eq('mes', mesAtualInd)
             .in('status', ['ativo', 'relancada', 'concluido']);
 
           type MetaMaeRow = {
             id: string; descricao: string; tipo: string;
-            data_fim: string | null; status: string; concluido_em: string | null;
+            data_fim: string | null; status: string; concluido_em_data: string | null;
           };
           const metas = (metasData ?? []) as MetaMaeRow[];
 
@@ -600,9 +605,6 @@ export function useMeuCarometro(): UseMeuCarometroResult {
             const anoAtualInd  = hoje.getFullYear();
             const mesNumInd    = hoje.getMonth() + 1; // 1-indexed
 
-            // Deadline máximo do ciclo — nenhuma meta pode ultrapassar a última sexta útil
-            const deadlineMaxCiclo = ultimaSextaUtilDoMes(anoAtualInd, mesNumInd);
-
             const scoresTracking: number[] = []; // bolinha esquerda: 100% enquanto no prazo
             const scoresPrevia:   number[] = []; // bolinha direita:  0% para toda aberta
             const porIndicadorTracking: IndicadorItem[] = [];
@@ -610,51 +612,28 @@ export function useMeuCarometro(): UseMeuCarometroResult {
 
             for (const meta of metas) {
               const resp = objRespMap.get(meta.id);
-              const tipo = (meta.tipo ?? '').toLowerCase();
 
-              // Calcular deadline conforme tipo, sempre capado na última sexta útil do ciclo
-              let deadline: Date;
-              if (tipo === 'recorrente') {
-                deadline = deadlineMaxCiclo;
-              } else {
-                // Atingível-Projeto: usa data_fim da meta, mas nunca além do Boné Day
-                if (!meta.data_fim) {
-                  // Sem prazo definido → 100% tracking / 0% prévia (aberta)
-                  scoresTracking.push(100);
-                  scoresPrevia.push(0);
-                  const item = { nome: meta.descricao, valor: 0, meta: 0, percentual: 100 };
-                  porIndicadorTracking.push(item);
-                  porIndicadorPrevia.push({ ...item, percentual: 0 });
-                  continue;
-                }
-                const dataFimDate = new Date(meta.data_fim + 'T23:59:59');
-                // Trava: deadline não pode ultrapassar o último dia útil do ciclo
-                deadline = dataFimDate > deadlineMaxCiclo ? deadlineMaxCiclo : dataFimDate;
-              }
+              // Regra única (mesma do snapshot diário e do Fechamento Boné Day):
+              // - prazo: recorrente ou sem data_fim → última sexta do mês;
+              //          projeto → data_fim, nunca além da última sexta do mês
+              // - concluída: tier por atraso (100/75/50/20), igual nas duas bolinhas
+              // - aberta: tracking 100% no prazo / 0% vencida; prévia sempre 0%
+              const avaliacao = avaliarMetaMae({
+                tipo: meta.tipo,
+                data_fim: meta.data_fim,
+                status: meta.status,
+                concluido: resp?.concluido,
+                // Fallback: meta encerrada globalmente guarda a data em objetivos.concluido_em_data
+                concluido_em: resp?.concluido_em ?? meta.concluido_em_data ?? null,
+                ano: anoAtualInd,
+                mes: mesNumInd,
+                hoje,
+              });
 
-              // Fallback: cobre dados históricos onde apenas objetivos.status foi atualizado
-              const isConcluido = resp?.concluido === true || meta.status === 'concluido';
-              const concluidoEm = resp?.concluido_em ?? null;
-
-              let scoreTracking: number;
-              let scorePrevia: number;
-
-              if (isConcluido && concluidoEm) {
-                // Meta concluída: mesmo tier para ambos (entrega real avaliada)
-                scoreTracking = tierPorAtraso(concluidoEm, deadline);
-                scorePrevia   = scoreTracking;
-              } else {
-                // Meta aberta:
-                // tracking = 100% se ainda no prazo, 0% se vencida
-                scoreTracking = hoje <= deadline ? 100 : 0;
-                // prévia = sempre 0% (não entregou = não pontua no Boné Day)
-                scorePrevia = 0;
-              }
-
-              scoresTracking.push(scoreTracking);
-              scoresPrevia.push(scorePrevia);
-              porIndicadorTracking.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: scoreTracking });
-              porIndicadorPrevia.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: scorePrevia });
+              scoresTracking.push(avaliacao.score);
+              scoresPrevia.push(avaliacao.previa);
+              porIndicadorTracking.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: avaliacao.score });
+              porIndicadorPrevia.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: avaliacao.previa });
             }
 
             const avg = (arr: number[]) => arr.length > 0
