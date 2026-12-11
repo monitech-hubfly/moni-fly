@@ -24,10 +24,16 @@ import {
   opcoesProdutoModeloCasaComValorAtual,
   opcoesTipoNegociacaoComValorAtual,
 } from '@/lib/kanban/tipo-negociacao-terreno';
+import { CenariosLivroCampos } from '@/components/livro-empreendimento/CenariosLivroCampos';
 import { FormulariosBookSecao } from '@/components/livro-empreendimento/FormulariosBookSecao';
 import { carregarRecuosChecklistDoCard } from '@/lib/actions/formulario-leitura';
 import { MSG_PERCENTUAL_NEGOCIO, parseNumeroPtBr, percentualNegocioForaDaFaixa } from '@/lib/dashboard-novos-negocios/parseMoney';
 import { CheckboxValorDigitado } from '@/components/kanban-shared/CheckboxValorDigitado';
+import {
+  cenariosLivroIguais,
+  cenariosLivroVazios,
+  type CenariosLivroForm,
+} from '@/lib/livro-empreendimento/cenarios-livro';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import { type ColunaCampoManual } from '@/lib/livro-empreendimento/campo-manual';
 import {
@@ -297,6 +303,7 @@ export function DadosNegocioBookSecao({
   onFichaTecnica,
   onPosicionamento,
   onFontesManuais,
+  onCenarios,
 }: {
   funis?: FunilLivroOpcao[];
   onLinkBca?: (url: string) => void;
@@ -333,6 +340,7 @@ export function DadosNegocioBookSecao({
     similares: boolean;
     superiores: boolean;
   }) => void;
+  onCenarios?: (valor: CenariosLivroForm) => void;
 }) {
   const [funilId, setFunilId] = useState('');
   const [cards, setCards] = useState<CardFunilLivro[]>([]);
@@ -345,6 +353,8 @@ export function DadosNegocioBookSecao({
   const [aviso, setAviso] = useState<string | null>(null);
   const [draft, setDraft] = useState<NegocioDraftKanban | null>(null);
   const [baseDraft, setBaseDraft] = useState<NegocioDraftKanban | null>(null);
+  const [cenarios, setCenarios] = useState<CenariosLivroForm>(cenariosLivroVazios);
+  const [cenariosBase, setCenariosBase] = useState<CenariosLivroForm>(cenariosLivroVazios);
   const pedidoCardRef = useRef(0);
   const dadosVistosRef = useRef<DadosNegocioLivro | null>(null);
 
@@ -355,6 +365,9 @@ export function DadosNegocioBookSecao({
       : null;
     setDraft(proximo);
     setBaseDraft(proximo);
+    const cenariosCarregados = dados?.cenarios ?? cenariosLivroVazios();
+    setCenarios(cenariosCarregados);
+    setCenariosBase(cenariosCarregados);
   }
 
   function editar(chave: ChaveNegocioLivro, valor: string) {
@@ -418,7 +431,8 @@ export function DadosNegocioBookSecao({
       similares: draft.pos_similares_manual,
       superiores: draft.pos_superiores_manual,
     });
-  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onM2Casa, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais]);
+    onCenarios?.(cenarios);
+  }, [draft, dados, cards, cardId, cenarios, onLinkBca, onValorTerreno, onM2Terreno, onM2Casa, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais, onCenarios]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;
@@ -434,6 +448,7 @@ export function DadosNegocioBookSecao({
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
     onM2Casa?.('');
     onCardId?.('');
+    onCenarios?.(cenariosLivroVazios());
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     onFontesManuais?.({
       topografia: false,
@@ -552,10 +567,12 @@ export function DadosNegocioBookSecao({
     setErro(null);
     setAviso(null);
     try {
+      const cenariosAlterados = !cenariosLivroIguais(cenariosBase, cenarios);
       const res = await salvarDadosNegocioDoLivro({
         cardId: id,
         payload: payloadNegocioDoDraftLivro(draft),
         alterados,
+        cenarios: cenariosAlterados ? cenarios : undefined,
       });
       if (pedido !== pedidoCardRef.current) return;
       if (!res.ok) {
@@ -570,7 +587,7 @@ export function DadosNegocioBookSecao({
       }
       setDados(atualizado.dados);
       setAviso(
-        alterados.length > 0 ? 'Salvo no card e nos cards vinculados.' : 'Salvo no card.',
+        alterados.length > 0 || cenariosAlterados ? 'Salvo no card e nos cards vinculados.' : 'Salvo no card.',
       );
     } catch (falha) {
       if (pedido !== pedidoCardRef.current) return;
@@ -974,6 +991,14 @@ export function DadosNegocioBookSecao({
               value={draft.data_ass_contrato_terreno}
               disabled={salvando}
               onChange={(valor) => editar('data_ass_contrato_terreno', valor)}
+            />
+            <CenariosLivroCampos
+              draft={cenarios}
+              disabled={salvando}
+              onChange={(proximo) => {
+                setAviso(null);
+                setCenarios(proximo);
+              }}
             />
             {somenteLeitura.map((campo) => (
               <div key={campo.key} className={campo.largo ? 'sm:col-span-2' : ''}>

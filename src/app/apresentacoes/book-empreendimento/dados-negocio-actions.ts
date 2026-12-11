@@ -24,6 +24,12 @@ import {
   chaveNegocioLivro,
   type ChaveNegocioLivro,
 } from '@/lib/livro-empreendimento/payload-negocio-livro';
+import {
+  cenariosLivroFromRow,
+  cenariosLivroPatch,
+  cenariosLivroVazios,
+  type CenariosLivroForm,
+} from '@/lib/livro-empreendimento/cenarios-livro';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
@@ -41,7 +47,28 @@ export type CardFunilLivro = {
 export type DadosNegocioLivro = {
   processo: ProcessoModalNegocioPreObra | null;
   fases: FaseNegocioPrazoOpcao[];
+  cenarios: CenariosLivroForm;
 };
+
+const COLUNAS_CENARIOS_LIVRO = [
+  'cen_venda_planta',
+  'cen_venda_target',
+  'cen_venda_liquidacao',
+  'cen_metro_planta',
+  'cen_metro_target',
+  'cen_metro_liquidacao',
+  'cen_mes_planta',
+  'cen_mes_target',
+  'cen_mes_liquidacao',
+  'cenarios_manual',
+].join(', ');
+
+function colunaCenariosAusente(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === '42703'
+    || error.code === 'PGRST204'
+    || /does not exist|schema cache/i.test(error.message ?? '');
+}
 
 async function exigirStaff() {
   const supabase = await createClient();
@@ -160,8 +187,48 @@ async function carregarDadosNegocioLivroInterno(
     fetchFasesNegocioPrazoOpcoes(gate.supabase),
   ]);
 
-  const dados = JSON.parse(JSON.stringify({ processo: detalhes.processo, fases: fases ?? [] })) as DadosNegocioLivro;
+  const processoId = String(detalhes.processo?.id ?? '').trim();
+  let cenarios = cenariosLivroVazios();
+  if (processoId) {
+    const { data: cenRow, error: cenErr } = await gate.supabase
+      .from('processo_step_one')
+      .select(COLUNAS_CENARIOS_LIVRO)
+      .eq('id', processoId)
+      .maybeSingle();
+    if (cenErr && !colunaCenariosAusente(cenErr)) return { ok: false, error: cenErr.message };
+    if (!cenErr && cenRow) cenarios = cenariosLivroFromRow(cenRow as unknown as Record<string, unknown>);
+  }
+
+  const dados = JSON.parse(JSON.stringify({
+    processo: detalhes.processo,
+    fases: fases ?? [],
+    cenarios,
+  })) as DadosNegocioLivro;
   return { ok: true, dados };
+}
+
+async function gravarCenariosLivro(
+  admin: ReturnType<typeof createAdminClient>,
+  cardId: string,
+  processoId: string,
+  cenarios: CenariosLivroForm,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cardIds = await listarKanbanCardIdsSyncGroup(admin, cardId);
+  const { data: cards, error: cardsErr } = await admin
+    .from('kanban_cards')
+    .select('processo_step_one_id')
+    .in('id', cardIds);
+  if (cardsErr) return { ok: false, error: cardsErr.message };
+  const ids = [...new Set([
+    processoId,
+    ...(cards ?? []).map((row) => String((row as { processo_step_one_id?: string | null }).processo_step_one_id ?? '').trim()),
+  ].filter(Boolean))];
+  const { error } = await admin.from('processo_step_one').update(cenariosLivroPatch(cenarios)).in('id', ids);
+  if (error && colunaCenariosAusente(error)) {
+    return { ok: false, error: 'Os cenários de venda ainda não existem neste banco.' };
+  }
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 function textoSync(valor: unknown): string | null {
@@ -174,6 +241,7 @@ export async function salvarDadosNegocioDoLivro(input: {
   cardId: string;
   payload: ProcessoNegocioUpdatePayload;
   alterados: string[];
+  cenarios?: CenariosLivroForm;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const gate = await exigirStaff();
@@ -217,6 +285,12 @@ export async function salvarDadosNegocioDoLivro(input: {
     ).trim();
     if (!processoId) return { ok: false, error: 'O card ficou sem processo após salvar.' };
 
+    const admin = createAdminClient();
+    if (input.cenarios) {
+      const cenariosSalvos = await gravarCenariosLivro(admin, cardId, processoId, input.cenarios);
+      if (!cenariosSalvos.ok) return cenariosSalvos;
+    }
+
     if (alterados.length === 0) return { ok: true };
 
     const procPatch = {} as ProcessoCamposSync;
@@ -225,7 +299,6 @@ export async function salvarDadosNegocioDoLivro(input: {
       procPatch[chave] = textoSync(payloadRec[chave]);
     }
 
-    const admin = createAdminClient();
     const sync = await propagarCamposProcesso(admin, cardId, processoId, procPatch, {
       actorUserId: gate.userId,
     });

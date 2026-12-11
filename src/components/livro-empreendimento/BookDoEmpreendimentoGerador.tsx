@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RECUOS_VAZIOS, type RecuosLote } from '@/lib/livro-empreendimento/recuos-lote';
+import { cenariosLivroVazios, type CenariosLivroForm } from '@/lib/livro-empreendimento/cenarios-livro';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import { DocumentArrowDownIcon, BookOpenIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
@@ -198,6 +199,7 @@ export function BookDoEmpreendimentoGerador({
   const [recuosNegocio, setRecuosNegocio] = useState<RecuosLote>(RECUOS_VAZIOS);
   const [fichaTecnica, setFichaTecnica] = useState<ReservaFichaTecnica>(RESERVA_FICHA_VAZIA);
   const [posicionamentoNegocio, setPosicionamentoNegocio] = useState({ melhores: '', similares: '', superiores: '' });
+  const [cenariosLivro, setCenariosLivro] = useState<CenariosLivroForm>(cenariosLivroVazios);
   const [fontesManuais, setFontesManuais] = useState({
     topografia: false,
     recuoFrontal: false,
@@ -266,6 +268,9 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirFontesManuais = useCallback((valor: typeof fontesManuais) => {
     setFontesManuais(valor);
+  }, []);
+  const definirCenarios = useCallback((valor: CenariosLivroForm) => {
+    setCenariosLivro(valor);
   }, []);
 
   const modelo = MODELOS_CASA.find((m) => m.codigo === modeloSelecionado);
@@ -405,6 +410,10 @@ export function BookDoEmpreendimentoGerador({
           manual_pos_superiores: fontesManuais.superiores,
           faixas_lote: faixasLote,
           faixas_lote_manual: faixasLote.faixas_lote_manual,
+          cenarios_manual: cenariosLivro.manual,
+          cenarios_venda: cenariosLivro.venda,
+          cenarios_metro: cenariosLivro.metro,
+          cenarios_mes: cenariosLivro.mes,
           formato,
         }),
       });
@@ -596,6 +605,7 @@ export function BookDoEmpreendimentoGerador({
           onFichaTecnica={definirFichaTecnica}
           onPosicionamento={definirPosicionamento}
           onFontesManuais={definirFontesManuais}
+          onCenarios={definirCenarios}
         />
 
         <div className="mb-6 rounded-xl border border-[var(--moni-border)] bg-white p-6 shadow-sm">
