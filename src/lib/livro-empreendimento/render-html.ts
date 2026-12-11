@@ -1115,12 +1115,10 @@ function renderEncerramento(ctx: BookContext): string {
   const casa = escapeHtml(nomeCatalogo(ctx.casa).toUpperCase())
   const condominio = ctx.condominio?.nome?.trim()
   const noCondominio = condominio ? `, no ${escapeHtml(condominio)}` : ''
-  const marca = marcaMoni('fim-marca')
   const wordmark = marcaMoni('fim-wordmark')
 
   return `<section class="page page-fim">
     <div class="fim-centro">
-      ${marca}
       <h2 class="fim-frase">A Casa ${casa}${noCondominio} —<br/>um convite para <em>viver bem.</em></h2>
       ${wordmark}
     </div>
@@ -3392,12 +3390,6 @@ function estilos(): string {
       flex-direction: column;
       align-items: center;
       text-align: center;
-    }
-
-    .fim-marca {
-      width: 132px;
-      height: auto;
-      margin-bottom: 28px;
     }
 
     .fim-frase {
