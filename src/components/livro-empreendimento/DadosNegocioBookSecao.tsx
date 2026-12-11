@@ -18,7 +18,14 @@ import { displayOrDash, fmtMoedaKanban } from '@/lib/kanban/kanban-card-modal-de
 import { isTipoPermutaParcial, isTipoPermutaVGV } from '@/lib/kanban/tipo-negociacao-terreno';
 import { FormulariosBookSecao } from '@/components/livro-empreendimento/FormulariosBookSecao';
 import { carregarRecuosChecklistDoCard } from '@/lib/actions/formulario-leitura';
-import { RECUOS_VAZIOS, type RecuosLote } from '@/lib/livro-empreendimento/recuos-lote';
+import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
+import {
+  RECUOS_VAZIOS,
+  recuosDeMedidas,
+  textoMedidasRecuos,
+  topografiaValida,
+  type RecuosLote,
+} from '@/lib/livro-empreendimento/recuos-lote';
 
 function dataBr(iso: string | null | undefined): string {
   const s = String(iso ?? '').trim().slice(0, 10);
@@ -84,6 +91,35 @@ function camposDoProcesso(dados: DadosNegocioLivro): { key: string; label: strin
   }
   campos.push(
     { key: 'm2_terreno', label: 'M² Terreno', valor: metro(proc.m2_terreno) },
+    { key: 'topografia', label: 'Topografia', valor: displayOrDash(topografiaValida(proc.topografia)) },
+    {
+      key: 'recuos',
+      label: 'Recuos',
+      valor: displayOrDash(
+        textoMedidasRecuos(recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m)),
+      ),
+      largo: true,
+    },
+    { key: 'suites', label: 'Suítes', valor: proc.casa_suites != null ? String(proc.casa_suites) : '—' },
+    { key: 'banheiros', label: 'Banheiros', valor: proc.casa_banheiros != null ? String(proc.casa_banheiros) : '—' },
+    { key: 'vagas', label: 'Vagas cobertas', valor: proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '—' },
+    { key: 'area_construida', label: 'Área construída', valor: proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—' },
+    { key: 'compat_alta', label: 'Compatibilidade alta', valor: proc.mercado_compat_alta != null ? String(proc.mercado_compat_alta) : '—' },
+    { key: 'compat_media', label: 'Compatibilidade média', valor: proc.mercado_compat_media != null ? String(proc.mercado_compat_media) : '—' },
+    { key: 'compat_baixa', label: 'Compatibilidade baixa', valor: proc.mercado_compat_baixa != null ? String(proc.mercado_compat_baixa) : '—' },
+    {
+      key: 'preco_medio',
+      label: 'Preço médio',
+      valor: fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ',')),
+    },
+    {
+      key: 'valor_m2',
+      label: 'Valor médio do m²',
+      valor: fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ',')),
+    },
+    { key: 'pos_melhores', label: 'Avaliações melhores', valor: proc.pos_melhores != null ? String(proc.pos_melhores) : '—' },
+    { key: 'pos_similares', label: 'Avaliações similares', valor: proc.pos_similares != null ? String(proc.pos_similares) : '—' },
+    { key: 'pos_superiores', label: 'Concorrentes superiores', valor: proc.pos_superiores != null ? String(proc.pos_superiores) : '—' },
     { key: 'contratos', label: 'Contratos', valor: displayOrDash(proc.link_opcao_permuta), largo: true },
     {
       key: 'prazo_opcao',
@@ -150,6 +186,10 @@ export function DadosNegocioBookSecao({
   onLinkComite,
   onLinkMapa,
   onRecuos,
+  onTopografia,
+  onRecuosNegocio,
+  onFichaTecnica,
+  onPosicionamento,
 }: {
   funis?: FunilLivroOpcao[];
   onLinkBca?: (url: string) => void;
@@ -162,6 +202,10 @@ export function DadosNegocioBookSecao({
   onLinkComite?: (url: string) => void;
   onLinkMapa?: (url: string) => void;
   onRecuos?: (recuos: RecuosLote) => void;
+  onTopografia?: (valor: string) => void;
+  onRecuosNegocio?: (recuos: RecuosLote) => void;
+  onFichaTecnica?: (reserva: ReservaFichaTecnica) => void;
+  onPosicionamento?: (valor: { melhores: string; similares: string; superiores: string }) => void;
 }) {
   const [funilId, setFunilId] = useState('');
   const [cards, setCards] = useState<CardFunilLivro[]>([]);
@@ -196,7 +240,28 @@ export function DadosNegocioBookSecao({
       ? dados.processo.link_mapa_competidores.trim()
       : '';
     onLinkMapa?.(mapa);
-  }, [dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa]);
+    const procFicha = dados?.processo;
+    onTopografia?.(topografiaValida(procFicha?.topografia) ?? '');
+    onRecuosNegocio?.(
+      recuosDeMedidas(procFicha?.recuo_frontal_m, procFicha?.recuo_fundo_m, procFicha?.recuo_lateral_m),
+    );
+    onFichaTecnica?.({
+      suites: procFicha?.casa_suites != null ? String(procFicha.casa_suites) : '',
+      banheiros: procFicha?.casa_banheiros != null ? String(procFicha.casa_banheiros) : '',
+      vagas: procFicha?.casa_vagas_cobertas != null ? String(procFicha.casa_vagas_cobertas) : '',
+      area: procFicha?.casa_area_m2 != null ? String(procFicha.casa_area_m2) : '',
+      alta: procFicha?.mercado_compat_alta != null ? String(procFicha.mercado_compat_alta) : '',
+      media: procFicha?.mercado_compat_media != null ? String(procFicha.mercado_compat_media) : '',
+      baixa: procFicha?.mercado_compat_baixa != null ? String(procFicha.mercado_compat_baixa) : '',
+      precoMedio: procFicha?.mercado_preco_medio != null ? String(procFicha.mercado_preco_medio) : '',
+      valorM2: procFicha?.mercado_valor_m2 != null ? String(procFicha.mercado_valor_m2) : '',
+    });
+    onPosicionamento?.({
+      melhores: procFicha?.pos_melhores != null ? String(procFicha.pos_melhores) : '',
+      similares: procFicha?.pos_similares != null ? String(procFicha.pos_similares) : '',
+      superiores: procFicha?.pos_superiores != null ? String(procFicha.pos_superiores) : '',
+    });
+  }, [dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;
@@ -206,6 +271,10 @@ export function DadosNegocioBookSecao({
     setDados(null);
     setErro(null);
     onRecuos?.(RECUOS_VAZIOS);
+    onTopografia?.('');
+    onRecuosNegocio?.(RECUOS_VAZIOS);
+    onFichaTecnica?.(RESERVA_FICHA_VAZIA);
+    onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     if (!id) return;
     setCarregandoCards(true);
     try {
@@ -228,6 +297,10 @@ export function DadosNegocioBookSecao({
     setDados(null);
     setErro(null);
     onRecuos?.(RECUOS_VAZIOS);
+    onTopografia?.('');
+    onRecuosNegocio?.(RECUOS_VAZIOS);
+    onFichaTecnica?.(RESERVA_FICHA_VAZIA);
+    onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     if (!id) return;
     setCarregandoDados(true);
     try {

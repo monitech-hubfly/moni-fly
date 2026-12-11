@@ -21,7 +21,6 @@ import {
   aprovarTopico,
   reprovarTopico,
   listAnexosChamado,
-  uploadAnexoChamado,
   getAnexoChamadoDownloadUrl,
   getPericiaDoChamado,
   listMensagensChamado,
@@ -32,6 +31,7 @@ import {
   type TopicoInput,
   type AnexoOrigem,
 } from './actions';
+import { enviarAnexoChamado } from '@/lib/sirene/enviar-anexo-chamado';
 import { hrefAbrirCardKanban } from '@/lib/kanban/kanban-card-href';
 import { formatarStatus } from '@/lib/sirene';
 
@@ -119,17 +119,20 @@ function AnexoUploadInline({
     }
     setPending(true);
     onError('');
-    for (const file of files) {
-      const formData = new FormData();
-      formData.set('file', file);
-      const result = await uploadAnexoChamado(chamadoId, origem, formData, topicoId);
-      if (!result.ok) {
-        onError(result.error);
-        setPending(false);
-        return;
+    try {
+      for (const file of files) {
+        const result = await enviarAnexoChamado(chamadoId, origem, file, topicoId);
+        if (!result.ok) {
+          onError(result.error);
+          return;
+        }
       }
+    } catch (erro) {
+      onError(erro instanceof Error ? erro.message : 'Não foi possível enviar o anexo.');
+      return;
+    } finally {
+      setPending(false);
     }
-    setPending(false);
     onSuccess();
     if (fileRef.current) fileRef.current.value = '';
     setOpcao(null);

@@ -29,6 +29,23 @@ export const RECUOS_VAZIOS: RecuosLote = {
   esquerda: null,
 }
 
+/** Valores da ficha do lote. O mesmo conjunto entra em Dados do Negócio. */
+export const TOPOGRAFIAS_LOTE = ['Aclive', 'Declive', 'Plano'] as const
+
+export type TopografiaLoteFicha = (typeof TOPOGRAFIAS_LOTE)[number]
+
+export function topografiaValida(valor: unknown): TopografiaLoteFicha | null {
+  const texto = String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+  if (texto === 'aclive') return 'Aclive'
+  if (texto === 'declive') return 'Declive'
+  if (texto === 'plano') return 'Plano'
+  return null
+}
+
 export type CampoRecuoDefinicao = {
   id: string
   nome: string | null
@@ -124,9 +141,40 @@ function mesmaMedida(a: number, b: number): boolean {
   return Math.round(a * 100) === Math.round(b * 100)
 }
 
-/** Linha da ficha. Sem nenhum recuo útil, devolve null para a linha não ser renderizada. */
-export function textoLinhaRecuos(recuos: RecuosLote | null | undefined): string | null {
-  if (!recuos) return null
+function textoMedida(valor: unknown): string | null {
+  const numero = numeroRecuo(valor)
+  return numero == null ? null : String(numero)
+}
+
+/** Frente, fundo e um lateral único (os dois lados iguais) vindos de Dados do Negócio. */
+export function recuosDeMedidas(frontal: unknown, fundo: unknown, lateral: unknown): RecuosLote {
+  const lado = textoMedida(lateral)
+  return {
+    frontal: textoMedida(frontal),
+    fundos: textoMedida(fundo),
+    direita: lado,
+    esquerda: lado,
+  }
+}
+
+/** Preenche só o que a primeira leitura deixou vazio. */
+export function completarRecuos(
+  primeiro: RecuosLote | null | undefined,
+  segundo: RecuosLote | null | undefined,
+): RecuosLote {
+  const a = primeiro ?? RECUOS_VAZIOS
+  const b = segundo ?? RECUOS_VAZIOS
+  const escolher = (atual: string | null, reserva: string | null) =>
+    numeroRecuo(atual) != null ? atual : numeroRecuo(reserva) != null ? reserva : null
+  return {
+    frontal: escolher(a.frontal, b.frontal),
+    fundos: escolher(a.fundos, b.fundos),
+    direita: escolher(a.direita, b.direita),
+    esquerda: escolher(a.esquerda, b.esquerda),
+  }
+}
+
+function partesRecuos(recuos: RecuosLote): string[] {
   const frente = numeroRecuo(recuos.frontal)
   const fundo = numeroRecuo(recuos.fundos)
   const direita = numeroRecuo(recuos.direita)
@@ -146,6 +194,18 @@ export function textoLinhaRecuos(recuos: RecuosLote | null | undefined): string 
   } else if (esquerda != null) {
     partes.push(`${formatarNumeroPtBr(esquerda)} m esquerda`)
   }
-  if (partes.length === 0) return null
-  return `Recuos · ${partes.join(' · ')}`
+  return partes
+}
+
+/** Medidas sem o rótulo, para o painel de Dados do Negócio. */
+export function textoMedidasRecuos(recuos: RecuosLote | null | undefined): string | null {
+  if (!recuos) return null
+  const partes = partesRecuos(recuos)
+  return partes.length > 0 ? partes.join(' · ') : null
+}
+
+/** Linha da ficha. Sem nenhum recuo útil, devolve null para a linha não ser renderizada. */
+export function textoLinhaRecuos(recuos: RecuosLote | null | undefined): string | null {
+  const medidas = textoMedidasRecuos(recuos)
+  return medidas ? `Recuos · ${medidas}` : null
 }

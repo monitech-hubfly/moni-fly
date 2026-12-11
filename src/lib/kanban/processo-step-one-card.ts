@@ -142,6 +142,22 @@ const NEGOCIO_COPY_FIELDS = [
   'valor_recompra',
   'book_empreendimento',
   'check_analise_credito',
+  'topografia',
+  'recuo_frontal_m',
+  'recuo_fundo_m',
+  'recuo_lateral_m',
+  'casa_suites',
+  'casa_banheiros',
+  'casa_vagas_cobertas',
+  'casa_area_m2',
+  'mercado_compat_alta',
+  'mercado_compat_media',
+  'mercado_compat_baixa',
+  'mercado_preco_medio',
+  'mercado_valor_m2',
+  'pos_melhores',
+  'pos_similares',
+  'pos_superiores',
 ] as const;
 
 /** Copia campos preenchidos de negócio de um processo para outro (split dedicado). */

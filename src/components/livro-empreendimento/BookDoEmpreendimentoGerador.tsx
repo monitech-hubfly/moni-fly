@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { RECUOS_VAZIOS, type RecuosLote } from '@/lib/livro-empreendimento/recuos-lote';
+import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import { DocumentArrowDownIcon, BookOpenIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { SearchableSelect } from '@/components/SearchableSelect';
@@ -179,6 +180,10 @@ export function BookDoEmpreendimentoGerador({
   const [linkComite, setLinkComite] = useState('');
   const [linkMapa, setLinkMapa] = useState('');
   const [recuos, setRecuos] = useState<RecuosLote>(RECUOS_VAZIOS);
+  const [topografiaNegocio, setTopografiaNegocio] = useState('');
+  const [recuosNegocio, setRecuosNegocio] = useState<RecuosLote>(RECUOS_VAZIOS);
+  const [fichaTecnica, setFichaTecnica] = useState<ReservaFichaTecnica>(RESERVA_FICHA_VAZIA);
+  const [posicionamentoNegocio, setPosicionamentoNegocio] = useState({ melhores: '', similares: '', superiores: '' });
   const definirLinkBca = useCallback((url: string) => {
     setLinkBca(url.trim());
   }, []);
@@ -208,6 +213,18 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirRecuos = useCallback((valor: RecuosLote) => {
     setRecuos(valor);
+  }, []);
+  const definirTopografia = useCallback((valor: string) => {
+    setTopografiaNegocio(valor.trim());
+  }, []);
+  const definirRecuosNegocio = useCallback((valor: RecuosLote) => {
+    setRecuosNegocio(valor);
+  }, []);
+  const definirFichaTecnica = useCallback((valor: ReservaFichaTecnica) => {
+    setFichaTecnica(valor);
+  }, []);
+  const definirPosicionamento = useCallback((valor: { melhores: string; similares: string; superiores: string }) => {
+    setPosicionamentoNegocio(valor);
   }, []);
 
   const modelo = MODELOS_CASA.find((m) => m.codigo === modeloSelecionado);
@@ -266,6 +283,22 @@ export function BookDoEmpreendimentoGerador({
           recuo_fundos: recuos.fundos || undefined,
           recuo_lateral_direita: recuos.direita || undefined,
           recuo_lateral_esquerda: recuos.esquerda || undefined,
+          topografia: topografiaNegocio || undefined,
+          recuo_frontal_negocio: recuosNegocio.frontal || undefined,
+          recuo_fundos_negocio: recuosNegocio.fundos || undefined,
+          recuo_lateral_negocio: recuosNegocio.direita || undefined,
+          casa_suites: fichaTecnica.suites || undefined,
+          casa_banheiros: fichaTecnica.banheiros || undefined,
+          casa_vagas: fichaTecnica.vagas || undefined,
+          casa_area: fichaTecnica.area || undefined,
+          mercado_alta: fichaTecnica.alta || undefined,
+          mercado_media: fichaTecnica.media || undefined,
+          mercado_baixa: fichaTecnica.baixa || undefined,
+          mercado_preco_medio: fichaTecnica.precoMedio || undefined,
+          mercado_valor_m2: fichaTecnica.valorM2 || undefined,
+          pos_melhores: posicionamentoNegocio.melhores || undefined,
+          pos_similares: posicionamentoNegocio.similares || undefined,
+          pos_superiores: posicionamentoNegocio.superiores || undefined,
           formato,
         }),
       });
@@ -429,6 +462,10 @@ export function BookDoEmpreendimentoGerador({
           onLinkComite={definirLinkComite}
           onLinkMapa={definirLinkMapa}
           onRecuos={definirRecuos}
+          onTopografia={definirTopografia}
+          onRecuosNegocio={definirRecuosNegocio}
+          onFichaTecnica={definirFichaTecnica}
+          onPosicionamento={definirPosicionamento}
         />
 
         <div className="mb-6 rounded-xl border border-[var(--moni-border)] bg-white p-6 shadow-sm">

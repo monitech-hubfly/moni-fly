@@ -27,6 +27,7 @@ import {
 import type { CalculadoraResumoExecutivo } from '@/lib/kanban/calculadora-fases';
 import type { RedeLoteadorFichaDraft } from '@/lib/rede-loteador-ficha-draft';
 import type { MoniCapitalCadastroUpsertDados } from '@/lib/moni-capital-cadastros';
+import { recuosDeMedidas, textoMedidasRecuos, topografiaValida } from '@/lib/livro-empreendimento/recuos-lote';
 
 export type KanbanExportSectionId =
   | 'cronologia'
@@ -249,6 +250,28 @@ const ALL_KANBAN_EXPORT_FIELDS: KanbanExportFieldDef[] = [
   // —— Negócio (processo) ——
   field('novoNegocio.tipo_negociacao', 'Tipo de negociação', 'novoNegocio', 10, (ctx) => displayOrDash(ctx.detalhes.processo?.tipo_aquisicao_terreno), (v) => !v.isFunding),
   field('novoNegocio.valor_terreno', 'Valor do Terreno', 'novoNegocio', 11, (ctx) => fmtMoedaKanban(ctx.detalhes.processo?.valor_terreno), (v) => !v.isFunding),
+  field('novoNegocio.topografia', 'Topografia', 'novoNegocio', 11.3, (ctx) => displayOrDash(topografiaValida(ctx.detalhes.processo?.topografia)), (v) => !v.isFunding),
+  field('novoNegocio.recuos', 'Recuos', 'novoNegocio', 11.4, (ctx) => {
+    const proc = ctx.detalhes.processo;
+    return displayOrDash(
+      textoMedidasRecuos(recuosDeMedidas(proc?.recuo_frontal_m, proc?.recuo_fundo_m, proc?.recuo_lateral_m)),
+    );
+  }, (v) => !v.isFunding),
+  field('novoNegocio.suites', 'Suítes', 'novoNegocio', 11.5, (ctx) => displayOrDash(ctx.detalhes.processo?.casa_suites == null ? null : String(ctx.detalhes.processo.casa_suites)), (v) => !v.isFunding),
+  field('novoNegocio.banheiros', 'Banheiros', 'novoNegocio', 11.51, (ctx) => displayOrDash(ctx.detalhes.processo?.casa_banheiros == null ? null : String(ctx.detalhes.processo.casa_banheiros)), (v) => !v.isFunding),
+  field('novoNegocio.vagas', 'Vagas cobertas', 'novoNegocio', 11.52, (ctx) => displayOrDash(ctx.detalhes.processo?.casa_vagas_cobertas == null ? null : String(ctx.detalhes.processo.casa_vagas_cobertas)), (v) => !v.isFunding),
+  field('novoNegocio.area_construida', 'Área construída', 'novoNegocio', 11.53, (ctx) => {
+    const area = ctx.detalhes.processo?.casa_area_m2;
+    return area != null ? `${area} m²` : '—';
+  }, (v) => !v.isFunding),
+  field('novoNegocio.compat_alta', 'Compatibilidade alta', 'novoNegocio', 11.54, (ctx) => displayOrDash(ctx.detalhes.processo?.mercado_compat_alta == null ? null : String(ctx.detalhes.processo.mercado_compat_alta)), (v) => !v.isFunding),
+  field('novoNegocio.compat_media', 'Compatibilidade média', 'novoNegocio', 11.55, (ctx) => displayOrDash(ctx.detalhes.processo?.mercado_compat_media == null ? null : String(ctx.detalhes.processo.mercado_compat_media)), (v) => !v.isFunding),
+  field('novoNegocio.compat_baixa', 'Compatibilidade baixa', 'novoNegocio', 11.56, (ctx) => displayOrDash(ctx.detalhes.processo?.mercado_compat_baixa == null ? null : String(ctx.detalhes.processo.mercado_compat_baixa)), (v) => !v.isFunding),
+  field('novoNegocio.preco_medio', 'Preço médio', 'novoNegocio', 11.57, (ctx) => fmtMoedaKanban(ctx.detalhes.processo?.mercado_preco_medio == null ? null : String(ctx.detalhes.processo.mercado_preco_medio).replace('.', ',')), (v) => !v.isFunding),
+  field('novoNegocio.valor_m2', 'Valor médio do m²', 'novoNegocio', 11.58, (ctx) => fmtMoedaKanban(ctx.detalhes.processo?.mercado_valor_m2 == null ? null : String(ctx.detalhes.processo.mercado_valor_m2).replace('.', ',')), (v) => !v.isFunding),
+  field('novoNegocio.pos_melhores', 'Avaliações melhores', 'novoNegocio', 11.6, (ctx) => displayOrDash(ctx.detalhes.processo?.pos_melhores == null ? null : String(ctx.detalhes.processo.pos_melhores)), (v) => !v.isFunding),
+  field('novoNegocio.pos_similares', 'Avaliações similares', 'novoNegocio', 11.61, (ctx) => displayOrDash(ctx.detalhes.processo?.pos_similares == null ? null : String(ctx.detalhes.processo.pos_similares)), (v) => !v.isFunding),
+  field('novoNegocio.pos_superiores', 'Concorrentes superiores', 'novoNegocio', 11.62, (ctx) => displayOrDash(ctx.detalhes.processo?.pos_superiores == null ? null : String(ctx.detalhes.processo.pos_superiores)), (v) => !v.isFunding),
   field('novoNegocio.divida_terreno', 'Dívida terreno', 'novoNegocio', 11.2, (ctx) => fmtMoedaKanban(ctx.detalhes.processo?.divida_terreno), (v) => !v.isFunding),
   field('novoNegocio.vgv', 'VGV pretendido', 'novoNegocio', 12, (ctx) => fmtMoedaKanban(ctx.detalhes.processo?.vgv_pretendido), (v) => !v.isFunding),
   field('novoNegocio.produto', 'Produto / Modelo', 'novoNegocio', 13, (ctx) => displayOrDash(ctx.detalhes.processo?.produto_modelo_casa), (v) => !v.isFunding),

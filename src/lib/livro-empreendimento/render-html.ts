@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { OcupacaoComite } from './comite-pptx'
 import { textoLinhaRecuos, type RecuosLote } from './recuos-lote'
 
 let logoMoniCache: string | null = null
@@ -85,14 +86,7 @@ export interface BookContext {
     precoMedio: number | null
     valorM2: number | null
   } | null
-  ocupacao?: {
-    casasConstruidas: number | null
-    casasEmConstrucao: number | null
-    casasAVenda: number | null
-    anosCondominio: number | null
-    lotesDisponiveis: number | null
-    totalLotes: number | null
-  } | null
+  ocupacao?: OcupacaoComite | null
   topicosCondominio?: { titulo: string; resumo: string }[] | null
   faixasLote?: { nome: string; area: string; preco: string }[] | null
 }
@@ -542,7 +536,11 @@ function renderFaixasLote(ctx: BookContext): string {
   </section>`
 }
 
-function numeroEncontrado(valor: number | null | undefined): string | null {
+function numeroEncontrado(valor: number | string | null | undefined): string | null {
+  if (typeof valor === 'string') {
+    const texto = valor.trim()
+    return /^[\d.\u2013]+$/.test(texto) ? texto : null
+  }
   return valor != null && Number.isFinite(valor) ? String(Math.round(valor)) : null
 }
 
@@ -558,12 +556,13 @@ function renderOcupacao(ctx: BookContext): string {
     { valor: numeroEncontrado(ocupacao?.casasAVenda), label: 'Casas à venda no condomínio', ouro: true },
     { valor: numeroEncontrado(ocupacao?.anosCondominio), label: 'Anos de condomínio', ouro: false },
   ].filter((item): item is { valor: string; label: string; ouro: boolean } => item.valor != null)
-  const statsHtml = stats.map((item) =>
-    '<div class="oc-stat">' +
-      '<p class="oc-stat-num' + (item.ouro ? ' oc-stat-num--ouro' : '') + '">' + item.valor + '</p>' +
+  const statsHtml = stats.map((item) => {
+    const faixa = item.valor.includes('\u2013') ? ' oc-stat-num--faixa' : ''
+    return '<div class="oc-stat">' +
+      '<p class="oc-stat-num' + (item.ouro ? ' oc-stat-num--ouro' : '') + faixa + '">' + item.valor + '</p>' +
       '<p class="oc-stat-lbl">' + escapeHtml(item.label) + '</p>' +
-    '</div>',
-  ).join('')
+    '</div>'
+  }).join('')
 
   const lote = ctx.lote?.trim() || ''
   const quadra = ctx.quadra?.trim() || ''
@@ -582,7 +581,7 @@ function renderOcupacao(ctx: BookContext): string {
       <h2 class="oc-titulo">Ocupação</h2>
       <div class="oc-rule"></div>
       ${disponiveis ? `<p class="oc-disp-lbl">Lotes ainda disponíveis</p>
-      <p class="oc-disp-num">${disponiveis}</p>` : ''}
+      <p class="oc-disp-num${disponiveis.includes('\u2013') ? ' oc-disp-num--faixa' : ''}">${disponiveis}</p>` : ''}
       ${frase ? `<p class="oc-disp-txt">${frase}</p>` : ''}
     </div>
     <div class="oc-direita">
@@ -3117,6 +3116,10 @@ function estilos(): string {
       margin: 0 0 14px;
     }
 
+    .oc-disp-num--faixa {
+      font-size: 42px;
+    }
+
     .oc-disp-txt {
       margin: 0;
       max-width: 280px;
@@ -3206,6 +3209,10 @@ function estilos(): string {
 
     .oc-stat-num--ouro {
       color: var(--gold);
+    }
+
+    .oc-stat-num--faixa {
+      font-size: 26px;
     }
 
     .oc-stat-lbl {

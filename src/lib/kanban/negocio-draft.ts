@@ -15,6 +15,7 @@ import {
   type NegociacaoLinhaDraft,
 } from '@/lib/kanban/negociacao-linhas';
 import { isTipoNegociacao100CompraVenda } from '@/lib/kanban/tipo-negociacao-terreno';
+import { topografiaValida } from '@/lib/livro-empreendimento/recuos-lote';
 
 export type NegocioDraftKanban = {
   tipo_aquisicao_terreno: string;
@@ -55,6 +56,22 @@ export type NegocioDraftKanban = {
   valor_recompra: string;
   book_empreendimento: string;
   check_analise_credito: string;
+  topografia: string;
+  recuo_frontal_m: string;
+  recuo_fundo_m: string;
+  recuo_lateral_m: string;
+  casa_suites: string;
+  casa_banheiros: string;
+  casa_vagas_cobertas: string;
+  casa_area_m2: string;
+  mercado_compat_alta: string;
+  mercado_compat_media: string;
+  mercado_compat_baixa: string;
+  mercado_preco_medio: string;
+  mercado_valor_m2: string;
+  pos_melhores: string;
+  pos_similares: string;
+  pos_superiores: string;
 };
 
 export function negocioDraftVazio(): NegocioDraftKanban {
@@ -96,6 +113,22 @@ export function negocioDraftVazio(): NegocioDraftKanban {
     valor_recompra: '',
     book_empreendimento: '',
     check_analise_credito: '',
+    topografia: '',
+    recuo_frontal_m: '',
+    recuo_fundo_m: '',
+    recuo_lateral_m: '',
+    casa_suites: '',
+    casa_banheiros: '',
+    casa_vagas_cobertas: '',
+    casa_area_m2: '',
+    mercado_compat_alta: '',
+    mercado_compat_media: '',
+    mercado_compat_baixa: '',
+    mercado_preco_medio: '',
+    mercado_valor_m2: '',
+    pos_melhores: '',
+    pos_similares: '',
+    pos_superiores: '',
   };
 }
 
@@ -146,6 +179,26 @@ export function negocioDraftFromProcesso(
     data_ass_contrato_terreno: proc.data_ass_contrato_terreno ?? '',
     valor_recompra: moedaCampoValorInicial(proc.valor_recompra),
     book_empreendimento: proc.book_empreendimento ?? '',
+    topografia: topografiaValida(proc.topografia) ?? '',
+    recuo_frontal_m: proc.recuo_frontal_m != null ? String(proc.recuo_frontal_m) : '',
+    recuo_fundo_m: proc.recuo_fundo_m != null ? String(proc.recuo_fundo_m) : '',
+    recuo_lateral_m: proc.recuo_lateral_m != null ? String(proc.recuo_lateral_m) : '',
+    casa_suites: proc.casa_suites != null ? String(proc.casa_suites) : '',
+    casa_banheiros: proc.casa_banheiros != null ? String(proc.casa_banheiros) : '',
+    casa_vagas_cobertas: proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '',
+    casa_area_m2: proc.casa_area_m2 != null ? String(proc.casa_area_m2) : '',
+    mercado_compat_alta: proc.mercado_compat_alta != null ? String(proc.mercado_compat_alta) : '',
+    mercado_compat_media: proc.mercado_compat_media != null ? String(proc.mercado_compat_media) : '',
+    mercado_compat_baixa: proc.mercado_compat_baixa != null ? String(proc.mercado_compat_baixa) : '',
+    mercado_preco_medio: moedaCampoValorInicial(
+      proc.mercado_preco_medio != null ? String(proc.mercado_preco_medio) : '',
+    ),
+    mercado_valor_m2: moedaCampoValorInicial(
+      proc.mercado_valor_m2 != null ? String(proc.mercado_valor_m2) : '',
+    ),
+    pos_melhores: proc.pos_melhores != null ? String(proc.pos_melhores) : '',
+    pos_similares: proc.pos_similares != null ? String(proc.pos_similares) : '',
+    pos_superiores: proc.pos_superiores != null ? String(proc.pos_superiores) : '',
     check_analise_credito:
       proc.check_analise_credito === 'true' || proc.check_analise_credito === 'false'
         ? ''
