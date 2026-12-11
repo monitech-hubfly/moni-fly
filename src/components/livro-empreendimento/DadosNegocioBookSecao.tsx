@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { SearchableSelect } from '@/components/SearchableSelect';
+import { KanbanCardModalMoedaField } from '@/components/kanban-shared/KanbanCardModalMoedaField';
 import {
   carregarDadosNegocioLivro,
   listarCardsDoFunilLivro,
+  salvarDadosNegocioDoLivro,
   type CardFunilLivro,
   type DadosNegocioLivro,
   type FunilLivroOpcao,
@@ -15,12 +17,25 @@ import {
   negocioPrazoValoresFromProcessoModal,
 } from '@/lib/kanban/dados-negocio-prazo';
 import { displayOrDash, fmtMoedaKanban } from '@/lib/kanban/kanban-card-modal-detalhes';
-import { isTipoPermutaParcial, isTipoPermutaVGV } from '@/lib/kanban/tipo-negociacao-terreno';
+import { negocioDraftFromProcesso, type NegocioDraftKanban } from '@/lib/kanban/negocio-draft';
+import {
+  isTipoPermutaParcial,
+  isTipoPermutaVGV,
+  opcoesProdutoModeloCasaComValorAtual,
+  opcoesTipoNegociacaoComValorAtual,
+} from '@/lib/kanban/tipo-negociacao-terreno';
 import { FormulariosBookSecao } from '@/components/livro-empreendimento/FormulariosBookSecao';
 import { carregarRecuosChecklistDoCard } from '@/lib/actions/formulario-leitura';
+import { MSG_PERCENTUAL_NEGOCIO, parseNumeroPtBr, percentualNegocioForaDaFaixa } from '@/lib/dashboard-novos-negocios/parseMoney';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import {
+  chavesNegocioAlteradas,
+  payloadNegocioDoDraftLivro,
+  type ChaveNegocioLivro,
+} from '@/lib/livro-empreendimento/payload-negocio-livro';
+import {
   RECUOS_VAZIOS,
+  TOPOGRAFIAS_LOTE,
   recuosDeMedidas,
   textoMedidasRecuos,
   topografiaValida,
@@ -174,6 +189,75 @@ function camposDoProcesso(dados: DadosNegocioLivro): { key: string; label: strin
   return campos;
 }
 
+const inputClass =
+  'mt-1 min-h-11 w-full rounded-md bg-white px-3 text-sm text-[var(--moni-text-primary)] outline-none';
+const inputStyle = {
+  border: 'var(--moni-border-width) solid var(--moni-border-default)',
+  fontFamily: 'var(--moni-font-sans)',
+  borderRadius: 'var(--moni-radius-md)',
+};
+const moedaClass =
+  'flex min-h-11 items-center bg-transparent px-3 [&_input]:text-sm [&_input]:text-[var(--moni-text-primary)]';
+
+function CampoMoeda({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (valor: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label>
+      {rotuloCampo(label)}
+      <div className="mt-1 bg-white" style={inputStyle}>
+        <KanbanCardModalMoedaField value={value} disabled={disabled} className={moedaClass} onChange={onChange} />
+      </div>
+    </label>
+  );
+}
+
+function rotuloCampo(texto: string) {
+  return (
+    <span className="text-[11px] font-medium" style={{ color: 'var(--moni-text-tertiary)' }}>
+      {texto}
+    </span>
+  );
+}
+
+function CampoTexto({
+  label,
+  value,
+  onChange,
+  largo,
+  tipo = 'text',
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (valor: string) => void;
+  largo?: boolean;
+  tipo?: 'text' | 'date';
+  disabled?: boolean;
+}) {
+  return (
+    <label className={largo ? 'sm:col-span-2' : ''}>
+      {rotuloCampo(label)}
+      <input
+        type={tipo}
+        value={tipo === 'date' ? value.slice(0, 10) : value}
+        disabled={disabled}
+        onChange={(evento) => onChange(evento.target.value)}
+        className={inputClass}
+        style={inputStyle}
+      />
+    </label>
+  );
+}
+
 export function DadosNegocioBookSecao({
   funis = [],
   onLinkBca,
@@ -213,55 +297,61 @@ export function DadosNegocioBookSecao({
   const [dados, setDados] = useState<DadosNegocioLivro | null>(null);
   const [carregandoCards, setCarregandoCards] = useState(false);
   const [carregandoDados, setCarregandoDados] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [draft, setDraft] = useState<NegocioDraftKanban | null>(null);
+  const [baseDraft, setBaseDraft] = useState<NegocioDraftKanban | null>(null);
   const pedidoCardRef = useRef(0);
+  const dadosVistosRef = useRef<DadosNegocioLivro | null>(null);
+
+  if (dados !== dadosVistosRef.current) {
+    dadosVistosRef.current = dados;
+    const proximo = dados?.processo
+      ? negocioDraftFromProcesso(dados.processo, Array.isArray(dados.fases) ? dados.fases : [])
+      : null;
+    setDraft(proximo);
+    setBaseDraft(proximo);
+  }
+
+  function editar(chave: ChaveNegocioLivro, valor: string) {
+    setAviso(null);
+    setDraft((atual) => (atual ? { ...atual, [chave]: valor } : atual));
+  }
 
   useEffect(() => {
-    const link = typeof dados?.processo?.link_bca === 'string' ? dados.processo.link_bca.trim() : '';
-    onLinkBca?.(link);
-    const terreno = dados?.processo?.valor_terreno;
-    onValorTerreno?.(terreno == null ? '' : String(terreno).trim());
-    const metros = dados?.processo?.m2_terreno;
-    onM2Terreno?.(metros == null ? '' : String(metros).trim());
     const card = cards.find((item) => item.id === cardId);
     const lote = String(card?.lote || dados?.processo?.lote || '').trim();
     const quadra = String(card?.quadra || dados?.processo?.quadra || '').trim();
     onLote?.(lote);
     onQuadra?.(quadra);
-    const obra = dados?.processo?.custo_obra;
-    onCustoObra?.(obra == null ? '' : String(obra).trim());
-    const vgv = dados?.processo?.vgv_pretendido;
-    onVgv?.(vgv == null ? '' : String(vgv).trim());
-    const comite = typeof dados?.processo?.link_apresentacao_comite === 'string'
-      ? dados.processo.link_apresentacao_comite.trim()
-      : '';
-    onLinkComite?.(comite);
-    const mapa = typeof dados?.processo?.link_mapa_competidores === 'string'
-      ? dados.processo.link_mapa_competidores.trim()
-      : '';
-    onLinkMapa?.(mapa);
-    const procFicha = dados?.processo;
-    onTopografia?.(topografiaValida(procFicha?.topografia) ?? '');
-    onRecuosNegocio?.(
-      recuosDeMedidas(procFicha?.recuo_frontal_m, procFicha?.recuo_fundo_m, procFicha?.recuo_lateral_m),
-    );
+    if (!draft) return;
+    onLinkBca?.(draft.link_bca.trim());
+    onValorTerreno?.(draft.valor_terreno.trim());
+    onM2Terreno?.(draft.m2_terreno.trim());
+    onCustoObra?.(draft.custo_obra.trim());
+    onVgv?.(draft.vgv_pretendido.trim());
+    onLinkComite?.(draft.link_apresentacao_comite.trim());
+    onLinkMapa?.(draft.link_mapa_competidores.trim());
+    onTopografia?.(topografiaValida(draft.topografia) ?? '');
+    onRecuosNegocio?.(recuosDeMedidas(draft.recuo_frontal_m, draft.recuo_fundo_m, draft.recuo_lateral_m));
     onFichaTecnica?.({
-      suites: procFicha?.casa_suites != null ? String(procFicha.casa_suites) : '',
-      banheiros: procFicha?.casa_banheiros != null ? String(procFicha.casa_banheiros) : '',
-      vagas: procFicha?.casa_vagas_cobertas != null ? String(procFicha.casa_vagas_cobertas) : '',
-      area: procFicha?.casa_area_m2 != null ? String(procFicha.casa_area_m2) : '',
-      alta: procFicha?.mercado_compat_alta != null ? String(procFicha.mercado_compat_alta) : '',
-      media: procFicha?.mercado_compat_media != null ? String(procFicha.mercado_compat_media) : '',
-      baixa: procFicha?.mercado_compat_baixa != null ? String(procFicha.mercado_compat_baixa) : '',
-      precoMedio: procFicha?.mercado_preco_medio != null ? String(procFicha.mercado_preco_medio) : '',
-      valorM2: procFicha?.mercado_valor_m2 != null ? String(procFicha.mercado_valor_m2) : '',
+      suites: draft.casa_suites,
+      banheiros: draft.casa_banheiros,
+      vagas: draft.casa_vagas_cobertas,
+      area: draft.casa_area_m2,
+      alta: draft.mercado_compat_alta,
+      media: draft.mercado_compat_media,
+      baixa: draft.mercado_compat_baixa,
+      precoMedio: draft.mercado_preco_medio,
+      valorM2: draft.mercado_valor_m2,
     });
     onPosicionamento?.({
-      melhores: procFicha?.pos_melhores != null ? String(procFicha.pos_melhores) : '',
-      similares: procFicha?.pos_similares != null ? String(procFicha.pos_similares) : '',
-      superiores: procFicha?.pos_superiores != null ? String(procFicha.pos_superiores) : '',
+      melhores: draft.pos_melhores,
+      similares: draft.pos_similares,
+      superiores: draft.pos_superiores,
     });
-  }, [dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento]);
+  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;
@@ -270,6 +360,7 @@ export function DadosNegocioBookSecao({
     setCards([]);
     setDados(null);
     setErro(null);
+    setAviso(null);
     onRecuos?.(RECUOS_VAZIOS);
     onTopografia?.('');
     onRecuosNegocio?.(RECUOS_VAZIOS);
@@ -296,6 +387,7 @@ export function DadosNegocioBookSecao({
     setCardId(id);
     setDados(null);
     setErro(null);
+    setAviso(null);
     onRecuos?.(RECUOS_VAZIOS);
     onTopografia?.('');
     onRecuosNegocio?.(RECUOS_VAZIOS);
@@ -333,6 +425,53 @@ export function DadosNegocioBookSecao({
     }
   }
   const semProcesso = Boolean(dados && !dados.processo);
+  const somenteLeitura = campos.filter(
+    (campo) => campo.key === 'prazo_opcao' || campo.key === 'prazo_inst' || campo.key === 'negociacao',
+  );
+
+  async function salvar() {
+    if (!draft || !baseDraft || !cardId || salvando) return;
+    if (
+      percentualNegocioForaDaFaixa(parseNumeroPtBr(draft.pct_compra_parcial_terreno)) ||
+      percentualNegocioForaDaFaixa(parseNumeroPtBr(draft.pct_vgv_terrenista))
+    ) {
+      setErro(MSG_PERCENTUAL_NEGOCIO);
+      return;
+    }
+    const pedido = pedidoCardRef.current;
+    const id = cardId;
+    const alterados = chavesNegocioAlteradas(baseDraft, draft);
+    setSalvando(true);
+    setErro(null);
+    setAviso(null);
+    try {
+      const res = await salvarDadosNegocioDoLivro({
+        cardId: id,
+        payload: payloadNegocioDoDraftLivro(draft),
+        alterados,
+      });
+      if (pedido !== pedidoCardRef.current) return;
+      if (!res.ok) {
+        setErro(res.error);
+        return;
+      }
+      const atualizado = await carregarDadosNegocioLivro(id);
+      if (pedido !== pedidoCardRef.current) return;
+      if (!atualizado.ok) {
+        setErro(atualizado.error);
+        return;
+      }
+      setDados(atualizado.dados);
+      setAviso(
+        alterados.length > 0 ? 'Salvo no card e nos cards vinculados.' : 'Salvo no card.',
+      );
+    } catch (falha) {
+      if (pedido !== pedidoCardRef.current) return;
+      setErro(falha instanceof Error ? falha.message : 'Não foi possível salvar os dados do negócio.');
+    } finally {
+      if (pedido === pedidoCardRef.current) setSalvando(false);
+    }
+  }
 
   return (
     <>
@@ -384,40 +523,338 @@ export function DadosNegocioBookSecao({
       />
 
       {erro || erroLeitura ? <p className="mt-3 text-xs text-red-700">{erro || erroLeitura}</p> : null}
+      {aviso ? (
+        <p className="mt-3 text-xs" style={{ color: 'var(--moni-green-800)' }}>
+          {aviso}
+        </p>
+      ) : null}
       {carregandoDados ? <p className="mt-3 text-xs text-stone-400">Carregando dados do negócio…</p> : null}
       {semProcesso ? (
         <p className="mt-3 text-xs text-stone-400">Sem processo vinculado — dados de negócio indisponíveis.</p>
       ) : null}
-      {campos.length > 0 ? (
-        <details
-          className="mt-4 overflow-hidden"
-          style={{
-            borderRadius: 'var(--moni-radius-md)',
-            border: 'var(--moni-border-width) solid var(--moni-border-default)',
+      {draft ? (
+        <form
+          className="mt-4"
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            void salvar();
           }}
         >
-          <summary
-            className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm text-[var(--moni-navy-800)] [&::-webkit-details-marker]:hidden"
-            style={{ fontFamily: 'var(--moni-font-sans)' }}
-          >
-            <span>Campos do negócio</span>
-            <span className="text-xs text-stone-400">{campos.length}</span>
-          </summary>
-          <dl
-            className="grid grid-cols-1 gap-x-6 gap-y-3 px-3 py-4 sm:grid-cols-2"
-            style={{ borderTop: 'var(--moni-border-width) solid var(--moni-border-default)' }}
-          >
-            {campos.map((campo) => (
+          <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+            <label>
+              {rotuloCampo('Tipo de negociação')}
+              <SearchableSelect
+                className="mt-1 w-full"
+                size="md"
+                value={draft.tipo_aquisicao_terreno}
+                disabled={salvando}
+                onChange={(valor) => editar('tipo_aquisicao_terreno', valor)}
+                placeholder="Selecione"
+                aria-label="Tipo de negociação"
+                triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
+                options={opcoesTipoNegociacaoComValorAtual(draft.tipo_aquisicao_terreno)}
+              />
+            </label>
+            <CampoTexto
+              label="Pasta do Drive"
+              value={draft.link_pasta_drive}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_pasta_drive', valor)}
+            />
+            <CampoMoeda
+              label="Valor do Terreno"
+              value={draft.valor_terreno}
+              disabled={salvando}
+              onChange={(valor) => editar('valor_terreno', valor)}
+            />
+            {isTipoPermutaParcial(draft.tipo_aquisicao_terreno) ? (
+              <CampoTexto
+                label="% Compra Parcial Terreno"
+                value={draft.pct_compra_parcial_terreno}
+                disabled={salvando}
+                onChange={(valor) => editar('pct_compra_parcial_terreno', valor)}
+              />
+            ) : null}
+            {isTipoPermutaVGV(draft.tipo_aquisicao_terreno) ? (
+              <CampoTexto
+                label="% VGV Terrenista"
+                value={draft.pct_vgv_terrenista}
+                disabled={salvando}
+                onChange={(valor) => editar('pct_vgv_terrenista', valor)}
+              />
+            ) : null}
+            <CampoTexto
+              label="M² Terreno"
+              value={draft.m2_terreno}
+              disabled={salvando}
+              onChange={(valor) => editar('m2_terreno', valor)}
+            />
+            <label>
+              {rotuloCampo('Topografia')}
+              <SearchableSelect
+                className="mt-1 w-full"
+                size="md"
+                value={draft.topografia}
+                disabled={salvando}
+                onChange={(valor) => editar('topografia', topografiaValida(valor) ?? '')}
+                placeholder="Selecione"
+                aria-label="Topografia"
+                triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
+                options={TOPOGRAFIAS_LOTE.map((item) => ({ value: item, label: item }))}
+              />
+            </label>
+            <CampoTexto
+              label="Recuo frontal (m)"
+              value={draft.recuo_frontal_m}
+              disabled={salvando}
+              onChange={(valor) => editar('recuo_frontal_m', valor)}
+            />
+            <CampoTexto
+              label="Recuo de fundo (m)"
+              value={draft.recuo_fundo_m}
+              disabled={salvando}
+              onChange={(valor) => editar('recuo_fundo_m', valor)}
+            />
+            <CampoTexto
+              label="Recuo lateral (m)"
+              value={draft.recuo_lateral_m}
+              disabled={salvando}
+              onChange={(valor) => editar('recuo_lateral_m', valor)}
+            />
+            <CampoTexto
+              label="Suítes"
+              value={draft.casa_suites}
+              disabled={salvando}
+              onChange={(valor) => editar('casa_suites', valor)}
+            />
+            <CampoTexto
+              label="Banheiros"
+              value={draft.casa_banheiros}
+              disabled={salvando}
+              onChange={(valor) => editar('casa_banheiros', valor)}
+            />
+            <CampoTexto
+              label="Vagas cobertas"
+              value={draft.casa_vagas_cobertas}
+              disabled={salvando}
+              onChange={(valor) => editar('casa_vagas_cobertas', valor)}
+            />
+            <CampoTexto
+              label="Área construída (m²)"
+              value={draft.casa_area_m2}
+              disabled={salvando}
+              onChange={(valor) => editar('casa_area_m2', valor)}
+            />
+            <CampoTexto
+              label="Compatibilidade alta"
+              value={draft.mercado_compat_alta}
+              disabled={salvando}
+              onChange={(valor) => editar('mercado_compat_alta', valor)}
+            />
+            <CampoTexto
+              label="Compatibilidade média"
+              value={draft.mercado_compat_media}
+              disabled={salvando}
+              onChange={(valor) => editar('mercado_compat_media', valor)}
+            />
+            <CampoTexto
+              label="Compatibilidade baixa"
+              value={draft.mercado_compat_baixa}
+              disabled={salvando}
+              onChange={(valor) => editar('mercado_compat_baixa', valor)}
+            />
+            <CampoMoeda
+              label="Preço médio"
+              value={draft.mercado_preco_medio}
+              disabled={salvando}
+              onChange={(valor) => editar('mercado_preco_medio', valor)}
+            />
+            <CampoMoeda
+              label="Valor médio do m²"
+              value={draft.mercado_valor_m2}
+              disabled={salvando}
+              onChange={(valor) => editar('mercado_valor_m2', valor)}
+            />
+            <CampoTexto
+              label="Avaliações melhores"
+              value={draft.pos_melhores}
+              disabled={salvando}
+              onChange={(valor) => editar('pos_melhores', valor)}
+            />
+            <CampoTexto
+              label="Avaliações similares"
+              value={draft.pos_similares}
+              disabled={salvando}
+              onChange={(valor) => editar('pos_similares', valor)}
+            />
+            <CampoTexto
+              label="Concorrentes superiores"
+              value={draft.pos_superiores}
+              disabled={salvando}
+              onChange={(valor) => editar('pos_superiores', valor)}
+            />
+            <CampoTexto
+              label="Contratos"
+              value={draft.link_opcao_permuta}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_opcao_permuta', valor)}
+            />
+            <label className="sm:col-span-2">
+              {rotuloCampo('Obs. Opção')}
+              <textarea
+                value={draft.obs_opcao}
+                disabled={salvando}
+                rows={2}
+                onChange={(evento) => editar('obs_opcao', evento.target.value)}
+                className={inputClass}
+                style={inputStyle}
+              />
+            </label>
+            <CampoTexto
+              label="Data Ass. Opção Terreno"
+              tipo="date"
+              value={draft.data_ass_opcao_terreno}
+              disabled={salvando}
+              onChange={(valor) => editar('data_ass_opcao_terreno', valor)}
+            />
+            <label>
+              {rotuloCampo('Produto / Modelo')}
+              <SearchableSelect
+                className="mt-1 w-full"
+                size="md"
+                value={draft.produto_modelo_casa}
+                disabled={salvando}
+                onChange={(valor) => editar('produto_modelo_casa', valor)}
+                placeholder="Selecione"
+                aria-label="Produto ou modelo"
+                triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
+                options={opcoesProdutoModeloCasaComValorAtual(draft.produto_modelo_casa)}
+              />
+            </label>
+            <CampoTexto
+              label="Extrato Modelo Configurado"
+              value={draft.extrato_modelo_configurado}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('extrato_modelo_configurado', valor)}
+            />
+            <CampoTexto
+              label="M² Casa"
+              value={draft.m2_casa}
+              disabled={salvando}
+              onChange={(valor) => editar('m2_casa', valor)}
+            />
+            <CampoMoeda
+              label="Custo da Obra"
+              value={draft.custo_obra}
+              disabled={salvando}
+              onChange={(valor) => editar('custo_obra', valor)}
+            />
+            <CampoTexto
+              label="BCA"
+              value={draft.link_bca}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_bca', valor)}
+            />
+            <CampoTexto
+              label="Mapa de Competidores"
+              value={draft.link_mapa_competidores}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_mapa_competidores', valor)}
+            />
+            <CampoMoeda
+              label="VGV pretendido"
+              value={draft.vgv_pretendido}
+              disabled={salvando}
+              onChange={(valor) => editar('vgv_pretendido', valor)}
+            />
+            <CampoMoeda
+              label="Valor Recompra"
+              value={draft.valor_recompra}
+              disabled={salvando}
+              onChange={(valor) => editar('valor_recompra', valor)}
+            />
+            <CampoTexto
+              label="Acoplamento"
+              value={draft.link_acoplamento}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_acoplamento', valor)}
+            />
+            <CampoTexto
+              label="GBOX"
+              value={draft.link_gbox}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_gbox', valor)}
+            />
+            <CampoTexto
+              label="GBOX Ozempic"
+              value={draft.link_gbox_ozempic}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_gbox_ozempic', valor)}
+            />
+            <CampoTexto
+              label="Apresentação Comitê"
+              value={draft.link_apresentacao_comite}
+              largo
+              disabled={salvando}
+              onChange={(valor) => editar('link_apresentacao_comite', valor)}
+            />
+            <CampoTexto
+              label="Data Aprovação Comitê"
+              tipo="date"
+              value={draft.data_aprovacao_comite}
+              disabled={salvando}
+              onChange={(valor) => editar('data_aprovacao_comite', valor)}
+            />
+            <label className="sm:col-span-2">
+              {rotuloCampo('Obs. Instrumento Garantidor')}
+              <textarea
+                value={draft.obs_instrumento_garantidor}
+                disabled={salvando}
+                rows={2}
+                onChange={(evento) => editar('obs_instrumento_garantidor', evento.target.value)}
+                className={inputClass}
+                style={inputStyle}
+              />
+            </label>
+            <CampoTexto
+              label="Data Ass. Contrato Terreno"
+              tipo="date"
+              value={draft.data_ass_contrato_terreno}
+              disabled={salvando}
+              onChange={(valor) => editar('data_ass_contrato_terreno', valor)}
+            />
+            {somenteLeitura.map((campo) => (
               <div key={campo.key} className={campo.largo ? 'sm:col-span-2' : ''}>
-                <dt className="text-[11px] font-medium text-stone-400">{campo.label}</dt>
-                <dd className="mt-0.5 whitespace-pre-wrap break-all text-sm text-[var(--moni-navy-800)]">{campo.valor}</dd>
+                {rotuloCampo(campo.label)}
+                <p className="mt-1 whitespace-pre-wrap break-all text-sm text-[var(--moni-navy-800)]">{campo.valor}</p>
               </div>
             ))}
-          </dl>
-        </details>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={salvando}
+              className="min-h-11 rounded-md px-4 text-sm font-medium text-white disabled:opacity-60"
+              style={{ background: 'var(--moni-navy-800)', borderRadius: 'var(--moni-radius-md)' }}
+            >
+              {salvando ? 'Salvando…' : 'Salvar no card'}
+            </button>
+            <p className="text-xs" style={{ color: 'var(--moni-text-tertiary)' }}>
+              A alteração vale para este card e para os cards vinculados.
+            </p>
+          </div>
+        </form>
       ) : !carregandoDados && !semProcesso ? (
         <p className="mt-3 text-xs text-stone-400">
-          Escolha o funil e o card para ver os campos de Dados do Negócio.
+          Escolha o funil e o card para editar os campos de Dados do Negócio.
         </p>
       ) : null}
     </div>

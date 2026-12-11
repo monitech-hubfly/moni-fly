@@ -1,13 +1,30 @@
 'use server';
 
+import { salvarDadosNegocioKanban } from '@/lib/actions/card-actions';
 import { normalizeAccessRole } from '@/lib/authz';
+import { MSG_PERCENTUAL_NEGOCIO, percentualNegocioForaDaFaixa } from '@/lib/dashboard-novos-negocios/parseMoney';
 import { isKanbanIdInterno } from '@/lib/kanban/filtrar-kanbans-internos';
 import { fetchFasesNegocioPrazoOpcoes } from '@/lib/kanban/fetch-kanban-fases';
 import {
   fetchKanbanCardModalDetalhes,
   type ProcessoModalNegocioPreObra,
+  type ProcessoNegocioUpdatePayload,
 } from '@/lib/kanban/kanban-card-modal-detalhes';
 import type { FaseNegocioPrazoOpcao } from '@/lib/kanban/dados-negocio-prazo';
+import {
+  listarKanbanCardIdsSyncGroup,
+  propagarCamposProcesso,
+  type ProcessoCamposSync,
+} from '@/lib/kanban/card-sync-group';
+import {
+  checklistLinhasFromNegocioPayload,
+  chaveNegocioChecklist,
+} from '@/lib/kanban/negocio-checklist-sync';
+import {
+  chaveNegocioLivro,
+  type ChaveNegocioLivro,
+} from '@/lib/livro-empreendimento/payload-negocio-livro';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 export type FunilLivroOpcao = { id: string; nome: string };
@@ -37,7 +54,7 @@ async function exigirStaff() {
   if (role !== 'admin' && role !== 'team') {
     return { ok: false as const, error: 'Sem permissão para consultar os dados do negócio.' };
   }
-  return { ok: true as const, supabase };
+  return { ok: true as const, supabase, userId: user.id };
 }
 
 function mensagemFalha(falha: unknown, fallback: string): string {
@@ -145,4 +162,108 @@ async function carregarDadosNegocioLivroInterno(
 
   const dados = JSON.parse(JSON.stringify({ processo: detalhes.processo, fases: fases ?? [] })) as DadosNegocioLivro;
   return { ok: true, dados };
+}
+
+function textoSync(valor: unknown): string | null {
+  if (valor == null) return null;
+  const texto = String(valor).trim();
+  return texto === '' ? null : texto;
+}
+
+export async function salvarDadosNegocioDoLivro(input: {
+  cardId: string;
+  payload: ProcessoNegocioUpdatePayload;
+  alterados: string[];
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const gate = await exigirStaff();
+    if (!gate.ok) return gate;
+
+    const cardId = String(input.cardId ?? '').trim();
+    if (!cardId) return { ok: false, error: 'Card inválido.' };
+
+    const payload = input.payload ?? {};
+    if (
+      percentualNegocioForaDaFaixa(payload.pct_compra_parcial_terreno) ||
+      percentualNegocioForaDaFaixa(payload.pct_vgv_terrenista)
+    ) {
+      return { ok: false, error: MSG_PERCENTUAL_NEGOCIO };
+    }
+
+    const alterados = [
+      ...new Set(
+        (Array.isArray(input.alterados) ? input.alterados : [])
+          .map((chave) => chaveNegocioLivro(String(chave ?? '')))
+          .filter((chave): chave is ChaveNegocioLivro => chave != null),
+      ),
+    ];
+
+    const salvo = await salvarDadosNegocioKanban({
+      cardId,
+      processoId: '',
+      payload,
+      basePath: '/apresentacoes/book-empreendimento',
+    });
+    if (!salvo.ok) return salvo;
+
+    const { data: cardRow, error: cardErr } = await gate.supabase
+      .from('kanban_cards')
+      .select('processo_step_one_id')
+      .eq('id', cardId)
+      .maybeSingle();
+    if (cardErr) return { ok: false, error: cardErr.message };
+    const processoId = String(
+      (cardRow as { processo_step_one_id?: string | null } | null)?.processo_step_one_id ?? '',
+    ).trim();
+    if (!processoId) return { ok: false, error: 'O card ficou sem processo após salvar.' };
+
+    if (alterados.length === 0) return { ok: true };
+
+    const procPatch = {} as ProcessoCamposSync;
+    const payloadRec = payload as Record<string, unknown>;
+    for (const chave of alterados) {
+      procPatch[chave] = textoSync(payloadRec[chave]);
+    }
+
+    const admin = createAdminClient();
+    const sync = await propagarCamposProcesso(admin, cardId, processoId, procPatch, {
+      actorUserId: gate.userId,
+    });
+    if (!sync.ok) return sync;
+
+    const alteradoSet = new Set(alterados);
+    const linhas = checklistLinhasFromNegocioPayload(payload).filter((linha) => {
+      const campo = linha.chave.startsWith('negocio:') ? linha.chave.slice('negocio:'.length) : '';
+      return alteradoSet.has(campo as ChaveNegocioLivro);
+    });
+    for (const chave of alterados) {
+      const checklist = chaveNegocioChecklist(chave);
+      if (!linhas.some((linha) => linha.chave === checklist)) {
+        linhas.push({ chave: checklist, valor: null });
+      }
+    }
+
+    const cardIds = await listarKanbanCardIdsSyncGroup(admin, cardId);
+    if (linhas.length > 0 && cardIds.length > 0) {
+      const agora = new Date().toISOString();
+      const rows = cardIds.flatMap((id) =>
+        linhas.map((linha) => ({
+          card_id: id,
+          chave: linha.chave,
+          valor: linha.valor,
+          atualizado_por: gate.userId,
+          atualizado_em: agora,
+        })),
+      );
+      const { error: espelhoErr } = await admin
+        .from('kanban_card_checklist_compartilhado')
+        .upsert(rows, { onConflict: 'card_id,chave' });
+      if (espelhoErr) return { ok: false, error: espelhoErr.message };
+    }
+
+    return { ok: true };
+  } catch (falha) {
+    console.error('[salvarDadosNegocioDoLivro]', falha);
+    return { ok: false, error: mensagemFalha(falha, 'Não foi possível salvar os dados do negócio.') };
+  }
 }
