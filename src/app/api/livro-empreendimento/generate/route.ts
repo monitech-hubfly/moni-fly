@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
 
     // Receber parâmetros. O gerador atual envia `codigo`; o contrato novo é `casa_codigo`.
     const body = await request.json()
-    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores } = body as {
+    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, m2_casa, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores } = body as {
       casa_codigo?: string
       codigo?: string
       condominio_id?: string
@@ -136,6 +136,7 @@ export async function POST(request: NextRequest) {
       link_bca?: string
       valor_terreno?: string
       m2_terreno?: string
+      m2_casa?: string
       lote?: string
       quadra?: string
       custo_obra?: string
@@ -374,6 +375,7 @@ export async function POST(request: NextRequest) {
         banheiros: casa_banheiros,
         vagas: casa_vagas,
         areaM2: casa_area,
+        areaVenda: m2_casa,
       }, fontes),
       mercado: completarMercado(mercado, {
         alta: mercado_alta,

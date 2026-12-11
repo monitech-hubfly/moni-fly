@@ -283,6 +283,7 @@ export function DadosNegocioBookSecao({
   onLinkBca,
   onValorTerreno,
   onM2Terreno,
+  onM2Casa,
   onLote,
   onQuadra,
   onCustoObra,
@@ -300,6 +301,7 @@ export function DadosNegocioBookSecao({
   onLinkBca?: (url: string) => void;
   onValorTerreno?: (valor: string) => void;
   onM2Terreno?: (valor: string) => void;
+  onM2Casa?: (valor: string) => void;
   onLote?: (valor: string) => void;
   onQuadra?: (valor: string) => void;
   onCustoObra?: (valor: string) => void;
@@ -373,6 +375,7 @@ export function DadosNegocioBookSecao({
     onLinkBca?.(draft.link_bca.trim());
     onValorTerreno?.(draft.valor_terreno.trim());
     onM2Terreno?.(draft.m2_terreno.trim());
+    onM2Casa?.(draft.m2_casa.trim());
     onCustoObra?.(draft.custo_obra.trim());
     onVgv?.(draft.vgv_pretendido.trim());
     onLinkComite?.(draft.link_apresentacao_comite.trim());
@@ -413,7 +416,7 @@ export function DadosNegocioBookSecao({
       similares: draft.pos_similares_manual,
       superiores: draft.pos_superiores_manual,
     });
-  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais]);
+  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onM2Casa, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;
@@ -427,6 +430,7 @@ export function DadosNegocioBookSecao({
     onTopografia?.('');
     onRecuosNegocio?.(RECUOS_VAZIOS);
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
+    onM2Casa?.('');
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     onFontesManuais?.({
       topografia: false,
@@ -472,6 +476,7 @@ export function DadosNegocioBookSecao({
     onTopografia?.('');
     onRecuosNegocio?.(RECUOS_VAZIOS);
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
+    onM2Casa?.('');
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     onFontesManuais?.({
       topografia: false,

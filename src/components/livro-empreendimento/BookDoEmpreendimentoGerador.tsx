@@ -173,6 +173,7 @@ export function BookDoEmpreendimentoGerador({
   const [linkBca, setLinkBca] = useState('');
   const [valorTerreno, setValorTerreno] = useState('');
   const [m2Terreno, setM2Terreno] = useState('');
+  const [m2Casa, setM2Casa] = useState('');
   const [loteNegocio, setLoteNegocio] = useState('');
   const [quadraNegocio, setQuadraNegocio] = useState('');
   const [custoObra, setCustoObra] = useState('');
@@ -210,6 +211,9 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirM2Terreno = useCallback((valor: string) => {
     setM2Terreno(valor.trim());
+  }, []);
+  const definirM2Casa = useCallback((valor: string) => {
+    setM2Casa(valor.trim());
   }, []);
   const definirLote = useCallback((valor: string) => {
     setLoteNegocio(valor.trim());
@@ -294,6 +298,7 @@ export function BookDoEmpreendimentoGerador({
           link_bca: linkBca || undefined,
           valor_terreno: valorTerreno || undefined,
           m2_terreno: m2Terreno || undefined,
+          m2_casa: m2Casa || undefined,
           lote: loteNegocio || undefined,
           quadra: quadraNegocio || undefined,
           custo_obra: custoObra || undefined,
@@ -492,6 +497,7 @@ export function BookDoEmpreendimentoGerador({
           onLinkBca={definirLinkBca}
           onValorTerreno={definirValorTerreno}
           onM2Terreno={definirM2Terreno}
+          onM2Casa={definirM2Casa}
           onLote={definirLote}
           onQuadra={definirQuadra}
           onCustoObra={definirCustoObra}

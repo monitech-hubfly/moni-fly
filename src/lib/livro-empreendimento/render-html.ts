@@ -915,7 +915,7 @@ function renderFichaTecnica(ctx: BookContext): string {
         <div class="esp-card"><p class="esp-num">${suites}</p><p class="esp-label">Suítes</p></div>
         <div class="esp-card"><p class="esp-num">${banheiros}</p><p class="esp-label">Banheiros</p></div>
         <div class="esp-card"><p class="esp-num">${vagas}</p><p class="esp-label">Vagas cobertas</p></div>
-        <div class="esp-card"><p class="esp-num esp-num-gold">${escapeHtml(area)}</p><p class="esp-label">Área construída</p></div>
+        <div class="esp-card"><p class="esp-num esp-num-gold">${escapeHtml(area)}</p><p class="esp-label">Área de Vendas</p></div>
       </div>
       <div class="esp-mercado">
         <div class="esp-mercado-texto">
