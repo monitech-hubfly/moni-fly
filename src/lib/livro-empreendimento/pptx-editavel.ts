@@ -232,10 +232,11 @@ function extrairSlidesDoDom(): Cena[] {
 
     if (tag === 'IMG') {
       const img = el as HTMLImageElement
-      const src = img.currentSrc || img.src
-      if (!src) return
-      const ajuste = estilo.objectFit === 'contain' ? 'contain' : estilo.objectFit === 'fill' ? 'fill' : 'cover'
-      itens.push({ tipo: 'imagem', x: caixa.x, y: caixa.y, w: caixa.w, h: caixa.h, src, svg: null, ajuste })
+      if (!(img.currentSrc || img.src)) return
+      svgSeq += 1
+      const id = `pptx-img-${svgSeq}`
+      el.setAttribute('data-pptx-img', id)
+      itens.push({ tipo: 'imagem', x: caixa.x, y: caixa.y, w: caixa.w, h: caixa.h, src: null, svg: id, ajuste: 'fill' })
       return
     }
 
@@ -473,15 +474,22 @@ async function dadosDaImagem(src: string): Promise<string | null> {
   }
 }
 
-async function capturarSvg(page: Page, cenas: Cena[]): Promise<Map<string, string>> {
-  const ids = cenas.flatMap((cena) => cena.itens.flatMap((item) => (item.tipo === 'imagem' && item.svg ? [item.svg] : [])))
+async function capturarMarcados(
+  page: Page,
+  ids: string[],
+  atributo: 'data-pptx-svg' | 'data-pptx-img',
+): Promise<Map<string, string>> {
   const saida = new Map<string, string>()
+  const png = atributo === 'data-pptx-svg'
   for (const id of ids) {
-    const elemento = await page.$(`[data-pptx-svg="${id}"]`)
+    const elemento = await page.$(`[${atributo}="${id}"]`)
     if (!elemento) continue
     try {
-      const foto = await elemento.screenshot({ type: 'png', omitBackground: true })
-      saida.set(id, `image/png;base64,${Buffer.from(foto).toString('base64')}`)
+      const foto = png
+        ? await elemento.screenshot({ type: 'png', omitBackground: true })
+        : await elemento.screenshot({ type: 'jpeg', quality: 82 })
+      const mime = png ? 'image/png' : 'image/jpeg'
+      saida.set(id, `${mime};base64,${Buffer.from(foto).toString('base64')}`)
     } catch {
       saida.delete(id)
     }
@@ -508,7 +516,12 @@ export async function montarPptxEditavel(page: Page): Promise<Buffer> {
     throw new Error('O book não tem páginas para o PowerPoint')
   }
 
-  const svgs = await capturarSvg(page, cenas)
+  const capturas = cenas.flatMap((cena) => cena.itens.flatMap((item) => (
+    item.tipo === 'imagem' && item.svg ? [item.svg] : []
+  )))
+  const svgs = await capturarMarcados(page, capturas.filter((id) => id.startsWith('pptx-svg-')), 'data-pptx-svg')
+  const fotos = await capturarMarcados(page, capturas.filter((id) => id.startsWith('pptx-img-')), 'data-pptx-img')
+  const imagens = new Map([...svgs, ...fotos])
   const apresentacao = new PptxGenJS()
   apresentacao.defineLayout({ name: 'BOOK', width: LARGURA, height: ALTURA })
   apresentacao.layout = 'BOOK'
@@ -542,17 +555,21 @@ export async function montarPptxEditavel(page: Page): Promise<Buffer> {
       }
 
       if (item.tipo === 'imagem' && posicao.tipo === 'imagem') {
-        const dados = posicao.svg ? svgs.get(posicao.svg) ?? null : posicao.src ? await dadosDaImagem(posicao.src) : null
+        const dados = posicao.svg
+          ? imagens.get(posicao.svg) ?? null
+          : posicao.src ? await dadosDaImagem(posicao.src) : null
         if (!dados) continue
-        const ajuste = posicao.ajuste === 'fill' ? undefined : posicao.ajuste
-        slide.addImage({
-          data: dados,
-          x: posicao.x,
-          y: posicao.y,
-          w: posicao.w,
-          h: posicao.h,
-          ...(ajuste ? { sizing: { type: ajuste, w: posicao.w, h: posicao.h } } : {}),
-        })
+        try {
+          slide.addImage({
+            data: dados,
+            x: posicao.x,
+            y: posicao.y,
+            w: posicao.w,
+            h: posicao.h,
+          })
+        } catch {
+          continue
+        }
         continue
       }
 

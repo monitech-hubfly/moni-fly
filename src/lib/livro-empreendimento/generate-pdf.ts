@@ -48,19 +48,7 @@ export async function generateBook(html: string, formato: 'pdf' | 'pptx'): Promi
       waitUntil: 'load',
       timeout: 60000,
     })
-    await Promise.race([
-      page.evaluate(async () => {
-        await document.fonts.ready
-        await Promise.all(Array.from(document.images).map((img) => {
-          if (img.complete) return
-          return new Promise<void>((resolve) => {
-            img.addEventListener('load', () => resolve(), { once: true })
-            img.addEventListener('error', () => resolve(), { once: true })
-          })
-        }))
-      }),
-      new Promise((resolve) => setTimeout(resolve, 8000)),
-    ])
+    await page.evaluate(() => document.fonts.ready)
 
     if (formato === 'pdf') {
       return Buffer.from(await page.pdf({
