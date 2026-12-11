@@ -30,6 +30,8 @@ import {
 import { MoniTabelaScrollSync } from '@/components/MoniTabelaScrollSync';
 import { redeAlertError, redeAlertSuccess, redeTh } from '@/app/rede-franqueados/rede-ui';
 import { UFS_BRASIL } from '@/lib/uf';
+import { FaixasLoteCondominioCampos } from '@/components/kanban-shared/FaixasLoteCondominioCampos';
+import { faixasLoteDraftFromRow, resumoFaixasLote } from '@/lib/condominios-faixas-lote';
 
 const PER_PAGE = 15;
 
@@ -52,6 +54,13 @@ type Draft = {
   quantidade_lotes: string;
   metragem_lotes: string;
   metragem_casas: string;
+  faixa_medios_area: string;
+  faixa_medios_preco: string;
+  faixa_grandes_area: string;
+  faixa_grandes_preco: string;
+  faixa_extra_area: string;
+  faixa_extra_preco: string;
+  faixas_lote_manual: boolean;
   planta_cadastral: string;
   manual_obras: string;
   casas_concorrentes: string;
@@ -82,6 +91,13 @@ function emptyDraft(): Draft {
     quantidade_lotes: '',
     metragem_lotes: '',
     metragem_casas: '',
+    faixa_medios_area: '',
+    faixa_medios_preco: '',
+    faixa_grandes_area: '',
+    faixa_grandes_preco: '',
+    faixa_extra_area: '',
+    faixa_extra_preco: '',
+    faixas_lote_manual: false,
     planta_cadastral: '',
     manual_obras: '',
     casas_concorrentes: '',
@@ -110,6 +126,13 @@ function rowToDraft(r: CondominioRow): Draft {
     quantidade_lotes: integerInputFromValue(r.quantidade_lotes),
     metragem_lotes: r.metragem_lotes ?? '',
     metragem_casas: r.metragem_casas ?? '',
+    faixa_medios_area: r.faixa_medios_area ?? '',
+    faixa_medios_preco: r.faixa_medios_preco ?? '',
+    faixa_grandes_area: r.faixa_grandes_area ?? '',
+    faixa_grandes_preco: r.faixa_grandes_preco ?? '',
+    faixa_extra_area: r.faixa_extra_area ?? '',
+    faixa_extra_preco: r.faixa_extra_preco ?? '',
+    faixas_lote_manual: r.faixas_lote_manual === true,
     planta_cadastral: r.planta_cadastral ?? '',
     manual_obras: r.manual_obras ?? '',
     casas_concorrentes: r.casas_concorrentes ?? '',
@@ -138,6 +161,13 @@ function draftToPatch(d: Draft) {
     quantidade_lotes: parseIntegerInput(d.quantidade_lotes),
     metragem_lotes: d.metragem_lotes.trim() || null,
     metragem_casas: d.metragem_casas.trim() || null,
+    faixa_medios_area: d.faixa_medios_area.trim() || null,
+    faixa_medios_preco: d.faixa_medios_preco.trim() || null,
+    faixa_grandes_area: d.faixa_grandes_area.trim() || null,
+    faixa_grandes_preco: d.faixa_grandes_preco.trim() || null,
+    faixa_extra_area: d.faixa_extra_area.trim() || null,
+    faixa_extra_preco: d.faixa_extra_preco.trim() || null,
+    faixas_lote_manual: d.faixas_lote_manual,
     planta_cadastral: d.planta_cadastral.trim() || null,
     manual_obras: d.manual_obras.trim() || null,
     casas_concorrentes: d.casas_concorrentes.trim() || null,
@@ -349,6 +379,9 @@ export function TabelaCondominiosEditavel({
                 {LABEL_METRAGEM_LOTES}
               </th>
               <th className={redeTh} scope="col">
+                Faixas de lote
+              </th>
+              <th className={redeTh} scope="col">
                 {LABEL_METRAGEM_CASAS}
               </th>
               <th className={redeTh} scope="col">
@@ -458,6 +491,12 @@ export function TabelaCondominiosEditavel({
                   <td className="max-w-[14rem] px-3 py-2.5 text-stone-700">
                     <span className="line-clamp-2 text-xs" title={r.metragem_lotes ?? ''}>
                       {r.metragem_lotes?.trim() || '—'}
+                    </span>
+                  </td>
+                  <td className="max-w-[16rem] px-3 py-2.5 text-stone-700">
+                    <span className="line-clamp-3 text-xs" title={resumoFaixasLote(r)}>
+                      {resumoFaixasLote(r) || '—'}
+                      {r.faixas_lote_manual ? ' · digitado' : ''}
                     </span>
                   </td>
                   <td className="max-w-[14rem] px-3 py-2.5 text-stone-700">
@@ -765,6 +804,22 @@ function CondominioEditRow({
           placeholder="Média ou faixas"
           aria-label={LABEL_METRAGEM_LOTES}
         />
+      </td>
+      <td className="px-3 py-2">
+        <div className="min-w-[36rem]">
+          <FaixasLoteCondominioCampos
+            draft={faixasLoteDraftFromRow({
+              faixa_medios_area: draft.faixa_medios_area,
+              faixa_medios_preco: draft.faixa_medios_preco,
+              faixa_grandes_area: draft.faixa_grandes_area,
+              faixa_grandes_preco: draft.faixa_grandes_preco,
+              faixa_extra_area: draft.faixa_extra_area,
+              faixa_extra_preco: draft.faixa_extra_preco,
+              faixas_lote_manual: draft.faixas_lote_manual,
+            })}
+            onChange={(patch) => setDraft((atual) => ({ ...atual, ...patch }))}
+          />
+        </div>
       </td>
       <td className="px-3 py-2">
         <input

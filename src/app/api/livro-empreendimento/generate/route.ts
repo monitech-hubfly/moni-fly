@@ -8,6 +8,7 @@ import { mercadoDaPlanilha } from '@/lib/livro-empreendimento/mapa-competidores'
 import { recuosComFonte, recuosDeMedidas, topografiaValida } from '@/lib/livro-empreendimento/recuos-lote'
 import { completarFichaCasa, completarMercado, completarPosicionamento } from '@/lib/livro-empreendimento/ficha-tecnica'
 import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual'
+import { faixasLoteFromUnknown, faixasLoteParaLivro } from '@/lib/condominios-faixas-lote'
 
 function colunaLivroAusente(error: { code?: string; message?: string }): boolean {
   return error.code === '42703'
@@ -151,7 +152,7 @@ export async function POST(request: NextRequest) {
 
     // Receber parâmetros. O gerador atual envia `codigo`; o contrato novo é `casa_codigo`.
     const body = await request.json()
-    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, m2_casa, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores } = body as {
+    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, m2_casa, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores, faixas_lote, faixas_lote_manual } = body as {
       casa_codigo?: string
       codigo?: string
       condominio_id?: string
@@ -205,6 +206,8 @@ export async function POST(request: NextRequest) {
       manual_pos_melhores?: boolean
       manual_pos_similares?: boolean
       manual_pos_superiores?: boolean
+      faixas_lote?: unknown
+      faixas_lote_manual?: boolean
     }
     const fontes = {
       topografia: campoManualMarcado(manual_topografia),
@@ -421,7 +424,10 @@ export async function POST(request: NextRequest) {
       ),
       ocupacao,
       topicosCondominio,
-      faixasLote,
+      faixasLote: campoManualMarcado(faixas_lote_manual)
+        ? faixasLoteParaLivro(faixasLoteFromUnknown(faixas_lote))
+        : faixasLote,
+      faixasDigitadas: campoManualMarcado(faixas_lote_manual),
       valorObra: moedaLivro(custo_obra),
       vgvTarget: moedaLivro(vgv_pretendido),
       posicionamento: completarPosicionamento(posicionamento, {

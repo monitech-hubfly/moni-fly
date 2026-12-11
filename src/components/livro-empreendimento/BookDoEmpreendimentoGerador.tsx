@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RECUOS_VAZIOS, type RecuosLote } from '@/lib/livro-empreendimento/recuos-lote';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import { DocumentArrowDownIcon, BookOpenIcon } from '@heroicons/react/24/outline';
@@ -10,6 +10,14 @@ import { DadosNegocioBookSecao } from '@/components/livro-empreendimento/DadosNe
 import type { FunilLivroOpcao } from '@/app/apresentacoes/book-empreendimento/dados-negocio-actions';
 import { CAMPOS_EXIBICAO_CONDOMINIO } from '@/lib/condominio-campos-exibicao';
 import type { CondominioRow } from '@/lib/condominios';
+import { atualizarCondominio } from '@/app/rede-franqueados/condominios-actions';
+import { FaixasLoteCondominioCampos } from '@/components/kanban-shared/FaixasLoteCondominioCampos';
+import {
+  faixasLoteDraftFromRow,
+  faixasLotePatchFromDraft,
+  faixasLoteVazias,
+  type FaixasLoteDraft,
+} from '@/lib/condominios-faixas-lote';
 
 const MODELOS_CASA = [
   { codigo: 'ALE',  nome: 'ALÊ',  area: '47,0 m²',    suites: 2, banheiros: 1, dimensoes: '3,50 × 12,00 m', preco: 'R$ 288.553,20' },
@@ -163,8 +171,12 @@ export function BookDoEmpreendimentoGerador({
   condominios?: CondominioRow[];
   funis?: FunilLivroOpcao[];
 }) {
+  const [listaCondominios, setListaCondominios] = useState(condominios);
   const [modeloSelecionado, setModeloSelecionado] = useState<string | null>(null);
   const [condominioId, setCondominioId] = useState('');
+  const [faixasLote, setFaixasLote] = useState<FaixasLoteDraft>(faixasLoteVazias);
+  const [salvandoFaixas, setSalvandoFaixas] = useState(false);
+  const [avisoFaixas, setAvisoFaixas] = useState<string | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [imagensCondominio, setImagensCondominio] = useState<[string, string]>(['', '']);
   const [imagensLote, setImagensLote] = useState<[string, string, string]>(['', '', '']);
@@ -257,20 +269,65 @@ export function BookDoEmpreendimentoGerador({
   }, []);
 
   const modelo = MODELOS_CASA.find((m) => m.codigo === modeloSelecionado);
-  const condominio = condominios.find((item) => item.id === condominioId) ?? null;
+  useEffect(() => {
+    setListaCondominios(condominios);
+  }, [condominios]);
+
+  const listaCondominiosRef = useRef(listaCondominios);
+  listaCondominiosRef.current = listaCondominios;
+
+  useEffect(() => {
+    const row = listaCondominiosRef.current.find((item) => item.id === condominioId);
+    setFaixasLote(faixasLoteDraftFromRow(row));
+    setAvisoFaixas(null);
+  }, [condominioId]);
+
+  const condominio = listaCondominios.find((item) => item.id === condominioId) ?? null;
 
   function selecionarCondominio(id: string) {
     setCondominioId(id);
-    const escolhido = condominios.find((item) => item.id === id);
+    const escolhido = listaCondominios.find((item) => item.id === id);
     const site = escolhido?.site_url;
     setSiteUrl(typeof site === 'string' ? site.trim() : '');
     if (id !== condominioId) setImagensCondominio(['', '']);
+  }
+
+  async function salvarFaixasNoCadastro() {
+    if (!condominioId || salvandoFaixas) return;
+    setSalvandoFaixas(true);
+    setErro(null);
+    setAvisoFaixas(null);
+    const patch = faixasLotePatchFromDraft(faixasLote);
+    const res = await atualizarCondominio(condominioId, patch);
+    setSalvandoFaixas(false);
+    if (!res.ok) {
+      setErro(res.error);
+      return;
+    }
+    setListaCondominios((atual) => atual.map((item) => (
+      item.id === condominioId
+        ? { ...item, ...patch, faixas_lote_manual: faixasLote.faixas_lote_manual }
+        : item
+    )));
+    setAvisoFaixas('Faixas salvas no cadastro do condomínio.');
   }
 
   async function handleGerar(formato: 'pdf' | 'pptx') {
     if (!modeloSelecionado || !condominioId || gerando) return;
     setGerando(formato);
     setErro(null);
+    const faixasSalvas = await atualizarCondominio(condominioId, faixasLotePatchFromDraft(faixasLote));
+    if (!faixasSalvas.ok) {
+      setGerando(null);
+      setErro(faixasSalvas.error);
+      return;
+    }
+    const patchFaixas = faixasLotePatchFromDraft(faixasLote);
+    setListaCondominios((atual) => atual.map((item) => (
+      item.id === condominioId
+        ? { ...item, ...patchFaixas, faixas_lote_manual: faixasLote.faixas_lote_manual }
+        : item
+    )));
     try {
       const site = siteUrl.trim();
       let conteudoSite: unknown;
@@ -346,6 +403,8 @@ export function BookDoEmpreendimentoGerador({
           manual_pos_melhores: fontesManuais.melhores,
           manual_pos_similares: fontesManuais.similares,
           manual_pos_superiores: fontesManuais.superiores,
+          faixas_lote: faixasLote,
+          faixas_lote_manual: faixasLote.faixas_lote_manual,
           formato,
         }),
       });
@@ -435,7 +494,7 @@ export function BookDoEmpreendimentoGerador({
             searchPlaceholder="Nome, cidade, endereço ou site"
             aria-label="Buscar condomínio"
             triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
-            options={(condominios ?? []).map((item) => {
+            options={listaCondominios.map((item) => {
               const local = [item.cidade, item.estado].filter(Boolean).join(' / ');
               return {
                 value: String(item.id),
@@ -495,6 +554,27 @@ export function BookDoEmpreendimentoGerador({
           <p className="mt-3 text-xs text-stone-400">
             O site pode ser ajustado aqui e entra na leitura das folhas 2 e 3. Sem ele, essas folhas usam nome, cidade e a descrição já cadastrada.
           </p>
+          {condominio ? (
+            <div className="mt-6">
+              <FaixasLoteCondominioCampos
+                draft={faixasLote}
+                disabled={salvandoFaixas}
+                onChange={(patch) => {
+                  setAvisoFaixas(null);
+                  setFaixasLote((atual) => ({ ...atual, ...patch }));
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => { void salvarFaixasNoCadastro(); }}
+                disabled={salvandoFaixas}
+                className="mt-3 flex min-h-11 items-center justify-center rounded-lg bg-[var(--moni-navy-800)] px-5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {salvandoFaixas ? 'Salvando…' : 'Salvar no cadastro'}
+              </button>
+              {avisoFaixas ? <p className="mt-2 text-xs text-[var(--moni-text-secondary)]">{avisoFaixas}</p> : null}
+            </div>
+          ) : null}
         </div>
 
         <DadosNegocioBookSecao

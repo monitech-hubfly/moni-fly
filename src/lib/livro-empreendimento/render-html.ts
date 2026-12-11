@@ -89,6 +89,7 @@ export interface BookContext {
   ocupacao?: OcupacaoComite | null
   topicosCondominio?: { titulo: string; resumo: string }[] | null
   faixasLote?: { nome: string; area: string; preco: string }[] | null
+  faixasDigitadas?: boolean
 }
 
 const BASE_IMAGENS = 'https://pub-f88479dcde19436782f2cdc1eb048fdb.r2.dev/'
@@ -511,8 +512,9 @@ function renderFaixasLote(ctx: BookContext): string {
     { nome: 'Grandes', area: '≈ 550–650 m²', preco: 'R$ 1,0 mi–1,35 mi' },
     { nome: 'Extra grandes', area: '≈ 800–950 m²', preco: 'R$ 1,2 mi–1,6 mi+' },
   ]
-  const faixas = (ctx.faixasLote ?? []).filter((item) => item.nome && item.area && item.preco).slice(0, 3)
-  const cards = (faixas.length >= 2 ? faixas : padrao).map((faixa, indice) => {
+  const lidas = (ctx.faixasLote ?? []).filter((item) => item.nome && (item.area || item.preco)).slice(0, 3)
+  const faixas = ctx.faixasDigitadas ? lidas : (lidas.length >= 2 ? lidas : padrao)
+  const cards = faixas.map((faixa, indice) => {
     const destaque = indice === 1
     return `<div class="fx-card${destaque ? ' fx-card--destaque' : ''}">
           <div class="fx-card-inner">

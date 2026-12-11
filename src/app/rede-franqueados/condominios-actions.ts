@@ -55,6 +55,13 @@ function cleanPatch(patch: CondominioPatch): Record<string, unknown> {
   setNum('quantidade_lotes', patch.quantidade_lotes);
   setText('metragem_lotes', patch.metragem_lotes);
   setText('metragem_casas', patch.metragem_casas);
+  setText('faixa_medios_area', patch.faixa_medios_area);
+  setText('faixa_medios_preco', patch.faixa_medios_preco);
+  setText('faixa_grandes_area', patch.faixa_grandes_area);
+  setText('faixa_grandes_preco', patch.faixa_grandes_preco);
+  setText('faixa_extra_area', patch.faixa_extra_area);
+  setText('faixa_extra_preco', patch.faixa_extra_preco);
+  if (patch.faixas_lote_manual !== undefined) out.faixas_lote_manual = patch.faixas_lote_manual === true;
   setText('planta_cadastral', patch.planta_cadastral);
   setText('manual_obras', patch.manual_obras);
   setText('casas_concorrentes', patch.casas_concorrentes);
@@ -105,6 +112,7 @@ export async function atualizarCondominio(id: string, patch: CondominioPatch): P
   const { error } = await gate.supabase.from('condominios').update(row as never).eq('id', id);
   if (error) return { ok: false, error: error.message };
   revalidatePath('/rede-franqueados');
+  revalidatePath('/apresentacoes/book-empreendimento');
   return { ok: true, mensagem: 'Condomínio atualizado.' };
 }
 
