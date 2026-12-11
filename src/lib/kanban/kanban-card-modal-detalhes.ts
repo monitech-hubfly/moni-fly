@@ -3,6 +3,7 @@ import { aplicarDataEnvioCreditoObraNoPreObra } from '@/lib/pre-obra/credito-obr
 import type { NegocioPrazoModo } from '@/lib/kanban/dados-negocio-prazo';
 import { parseNegociacaoLinhasFromDb, type NegociacaoLinha, type NegociacaoLinhaDb } from '@/lib/kanban/negociacao-linhas';
 import type { SlaTipo } from '@/lib/dias-uteis';
+import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual';
 
 /** Linha `rede_franqueados` para o painel esquerdo do modal Kanban. */
 export type RedeFranqueadoModalRow = {
@@ -122,6 +123,22 @@ export type ProcessoModalNegocioPreObra = {
   pos_melhores: number | null;
   pos_similares: number | null;
   pos_superiores: number | null;
+  topografia_manual: boolean;
+  recuo_frontal_manual: boolean;
+  recuo_fundo_manual: boolean;
+  recuo_lateral_manual: boolean;
+  casa_suites_manual: boolean;
+  casa_banheiros_manual: boolean;
+  casa_vagas_cobertas_manual: boolean;
+  casa_area_m2_manual: boolean;
+  mercado_compat_alta_manual: boolean;
+  mercado_compat_media_manual: boolean;
+  mercado_compat_baixa_manual: boolean;
+  mercado_preco_medio_manual: boolean;
+  mercado_valor_m2_manual: boolean;
+  pos_melhores_manual: boolean;
+  pos_similares_manual: boolean;
+  pos_superiores_manual: boolean;
 };
 
 const REDE_SELECT = [
@@ -238,6 +255,26 @@ const PROCESSO_SELECT_FICHA_TECNICA = [
 /** 697 — opcional até a migration existir no banco. */
 const PROCESSO_SELECT_POSICIONAMENTO = ['pos_melhores', 'pos_similares', 'pos_superiores'].join(',');
 
+/** 698 — checkbox de valor digitado. Opcional até a migration existir no banco. */
+const PROCESSO_SELECT_MANUAL = [
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
+].join(',');
+
 const PROCESSO_SELECT_PRAZO = [
   'prazo_opcao_dias',
   'prazo_opcao_sla_tipo',
@@ -333,6 +370,22 @@ export type ProcessoNegocioUpdatePayload = {
   pos_melhores?: number | null;
   pos_similares?: number | null;
   pos_superiores?: number | null;
+  topografia_manual?: boolean | null;
+  recuo_frontal_manual?: boolean | null;
+  recuo_fundo_manual?: boolean | null;
+  recuo_lateral_manual?: boolean | null;
+  casa_suites_manual?: boolean | null;
+  casa_banheiros_manual?: boolean | null;
+  casa_vagas_cobertas_manual?: boolean | null;
+  casa_area_m2_manual?: boolean | null;
+  mercado_compat_alta_manual?: boolean | null;
+  mercado_compat_media_manual?: boolean | null;
+  mercado_compat_baixa_manual?: boolean | null;
+  mercado_preco_medio_manual?: boolean | null;
+  mercado_valor_m2_manual?: boolean | null;
+  pos_melhores_manual?: boolean | null;
+  pos_similares_manual?: boolean | null;
+  pos_superiores_manual?: boolean | null;
   /** Gerenciados pela seção Dados do Condomínio — omitir ao salvar negócio. */
   nome_condominio?: string | null;
   quadra?: string | null;
@@ -402,6 +455,25 @@ const PROCESSO_UPDATE_FICHA_TECNICA_KEYS = [
 
 const PROCESSO_UPDATE_POSICIONAMENTO_KEYS = ['pos_melhores', 'pos_similares', 'pos_superiores'] as const;
 
+const PROCESSO_UPDATE_MANUAL_KEYS = [
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
+] as const;
+
 const PROCESSO_SELECT_GBOX_OZEMPIC = 'link_gbox_ozempic';
 const PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS = ['link_gbox_ozempic'] as const;
 
@@ -463,7 +535,9 @@ async function aplicarBookCredito(
   if (!fichaLote.ok) return fichaLote;
   const tecnica = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_FICHA_TECNICA_KEYS);
   if (!tecnica.ok) return tecnica;
-  return aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_POSICIONAMENTO_KEYS);
+  const posicionamento = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_POSICIONAMENTO_KEYS);
+  if (!posicionamento.ok) return posicionamento;
+  return aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_MANUAL_KEYS);
 }
 
 /** Atualiza dados do negócio; faz fallback se colunas novas ainda não existirem no banco. */
@@ -781,6 +855,22 @@ function mapProcesso(r: Record<string, unknown> | null): ProcessoModalNegocioPre
     pos_melhores: gi('pos_melhores'),
     pos_similares: gi('pos_similares'),
     pos_superiores: gi('pos_superiores'),
+    topografia_manual: campoManualMarcado(r.topografia_manual),
+    recuo_frontal_manual: campoManualMarcado(r.recuo_frontal_manual),
+    recuo_fundo_manual: campoManualMarcado(r.recuo_fundo_manual),
+    recuo_lateral_manual: campoManualMarcado(r.recuo_lateral_manual),
+    casa_suites_manual: campoManualMarcado(r.casa_suites_manual),
+    casa_banheiros_manual: campoManualMarcado(r.casa_banheiros_manual),
+    casa_vagas_cobertas_manual: campoManualMarcado(r.casa_vagas_cobertas_manual),
+    casa_area_m2_manual: campoManualMarcado(r.casa_area_m2_manual),
+    mercado_compat_alta_manual: campoManualMarcado(r.mercado_compat_alta_manual),
+    mercado_compat_media_manual: campoManualMarcado(r.mercado_compat_media_manual),
+    mercado_compat_baixa_manual: campoManualMarcado(r.mercado_compat_baixa_manual),
+    mercado_preco_medio_manual: campoManualMarcado(r.mercado_preco_medio_manual),
+    mercado_valor_m2_manual: campoManualMarcado(r.mercado_valor_m2_manual),
+    pos_melhores_manual: campoManualMarcado(r.pos_melhores_manual),
+    pos_similares_manual: campoManualMarcado(r.pos_similares_manual),
+    pos_superiores_manual: campoManualMarcado(r.pos_superiores_manual),
   };
 }
 
@@ -814,6 +904,11 @@ async function fetchProcessoById(supabase: SupabaseClient, id: string) {
       .select(PROCESSO_SELECT_POSICIONAMENTO)
       .eq('id', id)
       .maybeSingle();
+    const manual = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_MANUAL)
+      .eq('id', id)
+      .maybeSingle();
     return mapProcesso({
       ...base,
       ...(extra.error || !extra.data ? {} : (extra.data as unknown as Record<string, unknown>)),
@@ -821,6 +916,7 @@ async function fetchProcessoById(supabase: SupabaseClient, id: string) {
       ...(ficha.error || !ficha.data ? {} : (ficha.data as unknown as Record<string, unknown>)),
       ...(tecnica.error || !tecnica.data ? {} : (tecnica.data as unknown as Record<string, unknown>)),
       ...(posicionamento.error || !posicionamento.data ? {} : (posicionamento.data as unknown as Record<string, unknown>)),
+      ...(manual.error || !manual.data ? {} : (manual.data as unknown as Record<string, unknown>)),
     });
   }
 

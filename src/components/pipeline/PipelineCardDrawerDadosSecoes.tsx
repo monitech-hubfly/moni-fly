@@ -22,6 +22,7 @@ import {
 } from '@/lib/kanban/dados-negocio-prazo';
 import { creditoLateralVazio, type CreditoLateral } from '@/lib/kanban/credito-lateral';
 import { recuosDeMedidas, textoMedidasRecuos, topografiaValida } from '@/lib/livro-empreendimento/recuos-lote';
+import { textoComFonte } from '@/lib/livro-empreendimento/campo-manual';
 import {
   displayOrDash,
   fmtMoedaKanban,
@@ -306,32 +307,38 @@ function SecaoNegocio({
         <CampoReadonly label="Dívida Terreno" valor={fmtMoedaKanban(proc.divida_terreno)} />
       ) : null}
       <CampoReadonly label="M² Terreno" valor={proc.m2_terreno != null ? `${proc.m2_terreno} m²` : '—'} />
-      <CampoReadonly label="Topografia" valor={displayOrDash(topografiaValida(proc.topografia))} />
+      <CampoReadonly label="Topografia" valor={textoComFonte(displayOrDash(topografiaValida(proc.topografia)), proc.topografia_manual)} />
       <CampoReadonly
         label="Recuos"
-        valor={displayOrDash(
-          textoMedidasRecuos(recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m)),
+        valor={textoComFonte(
+          displayOrDash(
+            textoMedidasRecuos(recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m)),
+          ),
+          proc.recuo_frontal_manual || proc.recuo_fundo_manual || proc.recuo_lateral_manual,
         )}
       />
-      <CampoReadonly label="Suítes" valor={proc.casa_suites != null ? String(proc.casa_suites) : '—'} />
-      <CampoReadonly label="Banheiros" valor={proc.casa_banheiros != null ? String(proc.casa_banheiros) : '—'} />
-      <CampoReadonly label="Vagas cobertas" valor={proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '—'} />
-      <CampoReadonly label="Área construída" valor={proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—'} />
+      <CampoReadonly label="Suítes" valor={textoComFonte(proc.casa_suites != null ? String(proc.casa_suites) : '—', proc.casa_suites_manual)} />
+      <CampoReadonly label="Banheiros" valor={textoComFonte(proc.casa_banheiros != null ? String(proc.casa_banheiros) : '—', proc.casa_banheiros_manual)} />
+      <CampoReadonly label="Vagas cobertas" valor={textoComFonte(proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '—', proc.casa_vagas_cobertas_manual)} />
+      <CampoReadonly label="Área construída" valor={textoComFonte(proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—', proc.casa_area_m2_manual)} />
       <CampoReadonly
         label="Compatibilidade"
-        valor={`${proc.mercado_compat_alta ?? '—'} alta · ${proc.mercado_compat_media ?? '—'} média · ${proc.mercado_compat_baixa ?? '—'} baixa`}
+        valor={textoComFonte(
+          `${proc.mercado_compat_alta ?? '—'} alta · ${proc.mercado_compat_media ?? '—'} média · ${proc.mercado_compat_baixa ?? '—'} baixa`,
+          proc.mercado_compat_alta_manual || proc.mercado_compat_media_manual || proc.mercado_compat_baixa_manual,
+        )}
       />
       <CampoReadonly
         label="Preço médio"
-        valor={fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ','))}
+        valor={textoComFonte(fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ',')), proc.mercado_preco_medio_manual)}
       />
       <CampoReadonly
         label="Valor médio do m²"
-        valor={fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ','))}
+        valor={textoComFonte(fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ',')), proc.mercado_valor_m2_manual)}
       />
-      <CampoReadonly label="Avaliações melhores" valor={proc.pos_melhores != null ? String(proc.pos_melhores) : '—'} />
-      <CampoReadonly label="Avaliações similares" valor={proc.pos_similares != null ? String(proc.pos_similares) : '—'} />
-      <CampoReadonly label="Concorrentes superiores" valor={proc.pos_superiores != null ? String(proc.pos_superiores) : '—'} />
+      <CampoReadonly label="Avaliações melhores" valor={textoComFonte(proc.pos_melhores != null ? String(proc.pos_melhores) : '—', proc.pos_melhores_manual)} />
+      <CampoReadonly label="Avaliações similares" valor={textoComFonte(proc.pos_similares != null ? String(proc.pos_similares) : '—', proc.pos_similares_manual)} />
+      <CampoReadonly label="Concorrentes superiores" valor={textoComFonte(proc.pos_superiores != null ? String(proc.pos_superiores) : '—', proc.pos_superiores_manual)} />
       <CampoLink label="Contratos" raw={proc.link_opcao_permuta} />
       <fieldset className="rounded-lg p-2" style={{ border: '0.5px solid var(--moni-border-subtle, var(--moni-border-default))' }}>
         <legend className="px-1 text-[11px]" style={{ color: 'var(--moni-text-tertiary)' }}>

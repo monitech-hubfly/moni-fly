@@ -57,26 +57,20 @@ export function moedaInformada(valor: unknown): number | null {
   return n
 }
 
-function numeroPositivo(valor: unknown): number | null {
-  const n = parseNumeroPtBr(valor as string | number | null | undefined)
-  if (n == null || n <= 0) return null
-  return n
+function numeroAutomatico(valor: number | null | undefined): number | null {
+  return valor != null && valor > 0 ? valor : null
 }
 
-function inteiroPositivo(valor: unknown): number | null {
-  const n = numeroPositivo(valor)
-  return n == null ? null : Math.round(n)
-}
-
-/** A leitura da apresentação vale quando o número é maior que zero. */
+/** Cada campo usa a leitura automática, ou o valor digitado quando o checkbox está marcado. */
 export function completarFichaCasa(
   principal: FichaCasaLivro | null | undefined,
   reserva: { suites?: unknown; banheiros?: unknown; vagas?: unknown; areaM2?: unknown },
+  manual: { suites: boolean; banheiros: boolean; vagas: boolean; area: boolean },
 ): FichaCasaLivro | null {
-  const suites = (principal && principal.suites > 0 ? principal.suites : null) ?? inteiroPositivo(reserva.suites)
-  const banheiros = (principal && principal.banheiros > 0 ? principal.banheiros : null) ?? inteiroPositivo(reserva.banheiros)
-  const vagas = (principal && principal.vagas > 0 ? principal.vagas : null) ?? inteiroPositivo(reserva.vagas)
-  const areaM2 = (principal && principal.areaM2 > 0 ? principal.areaM2 : null) ?? numeroPositivo(reserva.areaM2)
+  const suites = manual.suites ? contagemInformada(reserva.suites) : numeroAutomatico(principal?.suites)
+  const banheiros = manual.banheiros ? contagemInformada(reserva.banheiros) : numeroAutomatico(principal?.banheiros)
+  const vagas = manual.vagas ? contagemInformada(reserva.vagas) : numeroAutomatico(principal?.vagas)
+  const areaM2 = manual.area ? medidaInformada(reserva.areaM2) : numeroAutomatico(principal?.areaM2)
   if (suites == null && banheiros == null && vagas == null && areaM2 == null) return null
   return {
     suites: suites ?? 0,
@@ -93,17 +87,24 @@ export function completarFichaCasa(
 export function completarMercado(
   principal: MercadoLivro | null | undefined,
   reserva: { alta?: unknown; media?: unknown; baixa?: unknown; precoMedio?: unknown; valorM2?: unknown },
+  manual: { alta: boolean; media: boolean; baixa: boolean; precoMedio: boolean; valorM2: boolean },
 ): MercadoLivro | null {
   const leituraOk = principal != null && principal.alta + principal.media + principal.baixa > 0
-  const alta = leituraOk ? principal.alta : (inteiroPositivo(reserva.alta) ?? 0)
-  const media = leituraOk ? principal.media : (inteiroPositivo(reserva.media) ?? 0)
-  const baixa = leituraOk ? principal.baixa : (inteiroPositivo(reserva.baixa) ?? 0)
-  const precoMedio = principal?.precoMedio != null && principal.precoMedio > 0
-    ? principal.precoMedio
-    : numeroPositivo(reserva.precoMedio)
-  const valorM2 = principal?.valorM2 != null && principal.valorM2 > 0
-    ? principal.valorM2
-    : numeroPositivo(reserva.valorM2)
+  const alta = manual.alta ? (contagemInformada(reserva.alta) ?? 0) : leituraOk ? principal.alta : 0
+  const media = manual.media ? (contagemInformada(reserva.media) ?? 0) : leituraOk ? principal.media : 0
+  const baixa = manual.baixa ? (contagemInformada(reserva.baixa) ?? 0) : leituraOk ? principal.baixa : 0
+  const precoMedio = manual.precoMedio
+    ? moedaInformada(reserva.precoMedio)
+    : principal?.precoMedio != null && principal.precoMedio > 0
+      ? principal.precoMedio
+      : null
+  const valorM2 = manual.valorM2
+    ? moedaInformada(reserva.valorM2)
+    : principal?.valorM2 != null && principal.valorM2 > 0
+      ? principal.valorM2
+      : null
+  const algumManual = manual.alta || manual.media || manual.baixa || manual.precoMedio || manual.valorM2
+  if (!leituraOk && !algumManual) return null
   if (!leituraOk && alta + media + baixa === 0 && precoMedio == null && valorM2 == null) return null
   return { alta, media, baixa, precoMedio, valorM2 }
 }
@@ -118,12 +119,14 @@ export type PosicionamentoLivro = {
 export function completarPosicionamento(
   principal: PosicionamentoLivro | null | undefined,
   reserva: { melhores?: unknown; similares?: unknown; superiores?: unknown },
+  manual: { melhores: boolean; similares: boolean; superiores: boolean },
 ): PosicionamentoLivro | null {
   const leituraOk = principal != null && principal.melhores + principal.similares + principal.superiores > 0
-  if (leituraOk) return principal
-  const melhores = inteiroPositivo(reserva.melhores) ?? 0
-  const similares = inteiroPositivo(reserva.similares) ?? 0
-  const superiores = inteiroPositivo(reserva.superiores) ?? 0
-  if (melhores + similares + superiores === 0) return null
+  const algumManual = manual.melhores || manual.similares || manual.superiores
+  if (!leituraOk && !algumManual) return null
+  const melhores = manual.melhores ? (contagemInformada(reserva.melhores) ?? 0) : leituraOk ? principal.melhores : 0
+  const similares = manual.similares ? (contagemInformada(reserva.similares) ?? 0) : leituraOk ? principal.similares : 0
+  const superiores = manual.superiores ? (contagemInformada(reserva.superiores) ?? 0) : leituraOk ? principal.superiores : 0
+  if (!algumManual && melhores + similares + superiores === 0) return null
   return { melhores, similares, superiores }
 }

@@ -72,6 +72,22 @@ export type NegocioDraftKanban = {
   pos_melhores: string;
   pos_similares: string;
   pos_superiores: string;
+  topografia_manual: boolean;
+  recuo_frontal_manual: boolean;
+  recuo_fundo_manual: boolean;
+  recuo_lateral_manual: boolean;
+  casa_suites_manual: boolean;
+  casa_banheiros_manual: boolean;
+  casa_vagas_cobertas_manual: boolean;
+  casa_area_m2_manual: boolean;
+  mercado_compat_alta_manual: boolean;
+  mercado_compat_media_manual: boolean;
+  mercado_compat_baixa_manual: boolean;
+  mercado_preco_medio_manual: boolean;
+  mercado_valor_m2_manual: boolean;
+  pos_melhores_manual: boolean;
+  pos_similares_manual: boolean;
+  pos_superiores_manual: boolean;
 };
 
 export function negocioDraftVazio(): NegocioDraftKanban {
@@ -129,6 +145,22 @@ export function negocioDraftVazio(): NegocioDraftKanban {
     pos_melhores: '',
     pos_similares: '',
     pos_superiores: '',
+    topografia_manual: false,
+    recuo_frontal_manual: false,
+    recuo_fundo_manual: false,
+    recuo_lateral_manual: false,
+    casa_suites_manual: false,
+    casa_banheiros_manual: false,
+    casa_vagas_cobertas_manual: false,
+    casa_area_m2_manual: false,
+    mercado_compat_alta_manual: false,
+    mercado_compat_media_manual: false,
+    mercado_compat_baixa_manual: false,
+    mercado_preco_medio_manual: false,
+    mercado_valor_m2_manual: false,
+    pos_melhores_manual: false,
+    pos_similares_manual: false,
+    pos_superiores_manual: false,
   };
 }
 
@@ -199,6 +231,22 @@ export function negocioDraftFromProcesso(
     pos_melhores: proc.pos_melhores != null ? String(proc.pos_melhores) : '',
     pos_similares: proc.pos_similares != null ? String(proc.pos_similares) : '',
     pos_superiores: proc.pos_superiores != null ? String(proc.pos_superiores) : '',
+    topografia_manual: proc.topografia_manual === true,
+    recuo_frontal_manual: proc.recuo_frontal_manual === true,
+    recuo_fundo_manual: proc.recuo_fundo_manual === true,
+    recuo_lateral_manual: proc.recuo_lateral_manual === true,
+    casa_suites_manual: proc.casa_suites_manual === true,
+    casa_banheiros_manual: proc.casa_banheiros_manual === true,
+    casa_vagas_cobertas_manual: proc.casa_vagas_cobertas_manual === true,
+    casa_area_m2_manual: proc.casa_area_m2_manual === true,
+    mercado_compat_alta_manual: proc.mercado_compat_alta_manual === true,
+    mercado_compat_media_manual: proc.mercado_compat_media_manual === true,
+    mercado_compat_baixa_manual: proc.mercado_compat_baixa_manual === true,
+    mercado_preco_medio_manual: proc.mercado_preco_medio_manual === true,
+    mercado_valor_m2_manual: proc.mercado_valor_m2_manual === true,
+    pos_melhores_manual: proc.pos_melhores_manual === true,
+    pos_similares_manual: proc.pos_similares_manual === true,
+    pos_superiores_manual: proc.pos_superiores_manual === true,
     check_analise_credito:
       proc.check_analise_credito === 'true' || proc.check_analise_credito === 'false'
         ? ''

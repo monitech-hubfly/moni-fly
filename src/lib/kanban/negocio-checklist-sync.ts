@@ -8,6 +8,7 @@ import {
 } from '@/lib/kanban/dados-negocio-prazo';
 import type { ProcessoNegocioUpdatePayload } from '@/lib/kanban/kanban-card-modal-detalhes';
 import { parseNumeroPtBr } from '@/lib/dashboard-novos-negocios/parseMoney';
+import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual';
 import { topografiaValida } from '@/lib/livro-empreendimento/recuos-lote';
 import {
   parseNegociacaoChecklistValor,
@@ -42,6 +43,22 @@ const CAMPOS_TEXTO = [
   'book_empreendimento',
   'check_analise_credito',
   'topografia',
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
 ] as const;
 
 const CAMPOS_NUMERO = [
@@ -143,6 +160,9 @@ export function processoPatchFromChecklistNegocio(
   if (campo === 'prazo_opcao' || campo === 'prazo_instrumento_garantidor') {
     const valores = negocioPrazoValoresFromDraft(prazoDraftFromChecklistValor(raw));
     return negocioPrazoDbPatchFromValores(valores, campo) as ProcessoNegocioUpdatePayload;
+  }
+  if (campo.endsWith('_manual')) {
+    return { [campo]: campoManualMarcado(raw) } as ProcessoNegocioUpdatePayload;
   }
   if (campo === 'topografia') {
     return { topografia: topografiaValida(raw) };

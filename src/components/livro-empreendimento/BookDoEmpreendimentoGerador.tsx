@@ -184,6 +184,24 @@ export function BookDoEmpreendimentoGerador({
   const [recuosNegocio, setRecuosNegocio] = useState<RecuosLote>(RECUOS_VAZIOS);
   const [fichaTecnica, setFichaTecnica] = useState<ReservaFichaTecnica>(RESERVA_FICHA_VAZIA);
   const [posicionamentoNegocio, setPosicionamentoNegocio] = useState({ melhores: '', similares: '', superiores: '' });
+  const [fontesManuais, setFontesManuais] = useState({
+    topografia: false,
+    recuoFrontal: false,
+    recuoFundo: false,
+    recuoLateral: false,
+    suites: false,
+    banheiros: false,
+    vagas: false,
+    area: false,
+    alta: false,
+    media: false,
+    baixa: false,
+    precoMedio: false,
+    valorM2: false,
+    melhores: false,
+    similares: false,
+    superiores: false,
+  });
   const definirLinkBca = useCallback((url: string) => {
     setLinkBca(url.trim());
   }, []);
@@ -225,6 +243,9 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirPosicionamento = useCallback((valor: { melhores: string; similares: string; superiores: string }) => {
     setPosicionamentoNegocio(valor);
+  }, []);
+  const definirFontesManuais = useCallback((valor: typeof fontesManuais) => {
+    setFontesManuais(valor);
   }, []);
 
   const modelo = MODELOS_CASA.find((m) => m.codigo === modeloSelecionado);
@@ -299,6 +320,22 @@ export function BookDoEmpreendimentoGerador({
           pos_melhores: posicionamentoNegocio.melhores || undefined,
           pos_similares: posicionamentoNegocio.similares || undefined,
           pos_superiores: posicionamentoNegocio.superiores || undefined,
+          manual_topografia: fontesManuais.topografia,
+          manual_recuo_frontal: fontesManuais.recuoFrontal,
+          manual_recuo_fundo: fontesManuais.recuoFundo,
+          manual_recuo_lateral: fontesManuais.recuoLateral,
+          manual_casa_suites: fontesManuais.suites,
+          manual_casa_banheiros: fontesManuais.banheiros,
+          manual_casa_vagas: fontesManuais.vagas,
+          manual_casa_area: fontesManuais.area,
+          manual_mercado_alta: fontesManuais.alta,
+          manual_mercado_media: fontesManuais.media,
+          manual_mercado_baixa: fontesManuais.baixa,
+          manual_mercado_preco_medio: fontesManuais.precoMedio,
+          manual_mercado_valor_m2: fontesManuais.valorM2,
+          manual_pos_melhores: fontesManuais.melhores,
+          manual_pos_similares: fontesManuais.similares,
+          manual_pos_superiores: fontesManuais.superiores,
           formato,
         }),
       });
@@ -466,6 +503,7 @@ export function BookDoEmpreendimentoGerador({
           onRecuosNegocio={definirRecuosNegocio}
           onFichaTecnica={definirFichaTecnica}
           onPosicionamento={definirPosicionamento}
+          onFontesManuais={definirFontesManuais}
         />
 
         <div className="mb-6 rounded-xl border border-[var(--moni-border)] bg-white p-6 shadow-sm">

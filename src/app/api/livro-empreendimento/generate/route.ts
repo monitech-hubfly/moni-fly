@@ -5,8 +5,9 @@ import { generateBook } from '@/lib/livro-empreendimento/generate-pdf'
 import { cenariosDaPlanilhaBca } from '@/lib/livro-empreendimento/cenarios-bca'
 import { leituraDaApresentacaoComite } from '@/lib/livro-empreendimento/comite-pptx'
 import { mercadoDaPlanilha } from '@/lib/livro-empreendimento/mapa-competidores'
-import { completarRecuos, recuosDeMedidas, topografiaValida } from '@/lib/livro-empreendimento/recuos-lote'
+import { recuosComFonte, recuosDeMedidas, topografiaValida } from '@/lib/livro-empreendimento/recuos-lote'
 import { completarFichaCasa, completarMercado, completarPosicionamento } from '@/lib/livro-empreendimento/ficha-tecnica'
+import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual'
 
 function colunaLivroAusente(error: { code?: string; message?: string }): boolean {
   return error.code === '42703'
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
 
     // Receber parâmetros. O gerador atual envia `codigo`; o contrato novo é `casa_codigo`.
     const body = await request.json()
-    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores } = body as {
+    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores } = body as {
       casa_codigo?: string
       codigo?: string
       condominio_id?: string
@@ -162,6 +163,40 @@ export async function POST(request: NextRequest) {
       pos_melhores?: string
       pos_similares?: string
       pos_superiores?: string
+      manual_topografia?: boolean
+      manual_recuo_frontal?: boolean
+      manual_recuo_fundo?: boolean
+      manual_recuo_lateral?: boolean
+      manual_casa_suites?: boolean
+      manual_casa_banheiros?: boolean
+      manual_casa_vagas?: boolean
+      manual_casa_area?: boolean
+      manual_mercado_alta?: boolean
+      manual_mercado_media?: boolean
+      manual_mercado_baixa?: boolean
+      manual_mercado_preco_medio?: boolean
+      manual_mercado_valor_m2?: boolean
+      manual_pos_melhores?: boolean
+      manual_pos_similares?: boolean
+      manual_pos_superiores?: boolean
+    }
+    const fontes = {
+      topografia: campoManualMarcado(manual_topografia),
+      recuoFrontal: campoManualMarcado(manual_recuo_frontal),
+      recuoFundo: campoManualMarcado(manual_recuo_fundo),
+      recuoLateral: campoManualMarcado(manual_recuo_lateral),
+      suites: campoManualMarcado(manual_casa_suites),
+      banheiros: campoManualMarcado(manual_casa_banheiros),
+      vagas: campoManualMarcado(manual_casa_vagas),
+      area: campoManualMarcado(manual_casa_area),
+      alta: campoManualMarcado(manual_mercado_alta),
+      media: campoManualMarcado(manual_mercado_media),
+      baixa: campoManualMarcado(manual_mercado_baixa),
+      precoMedio: campoManualMarcado(manual_mercado_preco_medio),
+      valorM2: campoManualMarcado(manual_mercado_valor_m2),
+      melhores: campoManualMarcado(manual_pos_melhores),
+      similares: campoManualMarcado(manual_pos_similares),
+      superiores: campoManualMarcado(manual_pos_superiores),
     }
     const formatoBook = formato === 'pptx' ? 'pptx' : 'pdf'
     const site = conteudoSite(conteudo_site)
@@ -300,12 +335,12 @@ export async function POST(request: NextRequest) {
         ocupacao = leitura?.ocupacao ?? null
         topicosCondominio = leitura?.topicos?.length ? leitura.topicos : null
         faixasLote = leitura?.faixas?.length ? leitura.faixas : null
-        if (!completarPosicionamento(posicionamento, { melhores: pos_melhores, similares: pos_similares, superiores: pos_superiores })) {
+        if (!completarPosicionamento(posicionamento, { melhores: pos_melhores, similares: pos_similares, superiores: pos_superiores }, fontes)) {
           avisoComite = 'A apresentação do comitê está fechada e o posicionamento ficou zerado.'
         }
       } catch (falha) {
         console.error('[livro-empreendimento] Comitê', falha)
-        if (!completarPosicionamento(null, { melhores: pos_melhores, similares: pos_similares, superiores: pos_superiores })) {
+        if (!completarPosicionamento(null, { melhores: pos_melhores, similares: pos_similares, superiores: pos_superiores }, fontes)) {
           avisoComite = 'Não foi possível ler a apresentação do comitê. O posicionamento ficou zerado.'
         }
       }
@@ -333,21 +368,21 @@ export async function POST(request: NextRequest) {
       areaTerreno: metroLivro(m2_terreno),
       lote: textoCurto(lote, 40) ?? null,
       quadra: textoCurto(quadra, 40) ?? null,
-      topografia: topografia ?? topografiaValida(topografiaNegocio),
+      topografia: fontes.topografia ? topografiaValida(topografiaNegocio) : topografia,
       fichaCasa: completarFichaCasa(fichaCasa, {
         suites: casa_suites,
         banheiros: casa_banheiros,
         vagas: casa_vagas,
         areaM2: casa_area,
-      }),
+      }, fontes),
       mercado: completarMercado(mercado, {
         alta: mercado_alta,
         media: mercado_media,
         baixa: mercado_baixa,
         precoMedio: mercado_preco_medio,
         valorM2: mercado_valor_m2,
-      }),
-      recuos: completarRecuos(
+      }, fontes),
+      recuos: recuosComFonte(
         {
           frontal: textoCurto(recuo_frontal, 80) ?? null,
           fundos: textoCurto(recuo_fundos, 80) ?? null,
@@ -355,6 +390,7 @@ export async function POST(request: NextRequest) {
           esquerda: textoCurto(recuo_lateral_esquerda, 80) ?? null,
         },
         recuosDeMedidas(recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio),
+        { frontal: fontes.recuoFrontal, fundos: fontes.recuoFundo, lateral: fontes.recuoLateral },
       ),
       ocupacao,
       topicosCondominio,
@@ -365,7 +401,7 @@ export async function POST(request: NextRequest) {
         melhores: pos_melhores,
         similares: pos_similares,
         superiores: pos_superiores,
-      }),
+      }, fontes),
     }
 
     // 4. Renderizar HTML das 27 páginas

@@ -27,7 +27,9 @@ import {
 import { FormulariosBookSecao } from '@/components/livro-empreendimento/FormulariosBookSecao';
 import { carregarRecuosChecklistDoCard } from '@/lib/actions/formulario-leitura';
 import { MSG_PERCENTUAL_NEGOCIO, parseNumeroPtBr, percentualNegocioForaDaFaixa } from '@/lib/dashboard-novos-negocios/parseMoney';
+import { CheckboxValorDigitado } from '@/components/kanban-shared/CheckboxValorDigitado';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
+import { type ColunaCampoManual } from '@/lib/livro-empreendimento/campo-manual';
 import {
   chavesNegocioAlteradas,
   payloadNegocioDoDraftLivro,
@@ -204,19 +206,28 @@ function CampoMoeda({
   value,
   onChange,
   disabled,
+  digitado,
+  onDigitado,
 }: {
   label: string;
   value: string;
   onChange: (valor: string) => void;
   disabled?: boolean;
+  digitado?: boolean;
+  onDigitado?: (marcado: boolean) => void;
 }) {
   return (
-    <label>
-      {rotuloCampo(label)}
+    <div>
+      <span className="flex items-center justify-between gap-2">
+        {rotuloCampo(label)}
+        {onDigitado ? (
+          <CheckboxValorDigitado checked={digitado === true} disabled={disabled} onChange={onDigitado} />
+        ) : null}
+      </span>
       <div className="mt-1 bg-white" style={inputStyle}>
         <KanbanCardModalMoedaField value={value} disabled={disabled} className={moedaClass} onChange={onChange} />
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -235,6 +246,8 @@ function CampoTexto({
   largo,
   tipo = 'text',
   disabled,
+  digitado,
+  onDigitado,
 }: {
   label: string;
   value: string;
@@ -242,10 +255,17 @@ function CampoTexto({
   largo?: boolean;
   tipo?: 'text' | 'date';
   disabled?: boolean;
+  digitado?: boolean;
+  onDigitado?: (marcado: boolean) => void;
 }) {
   return (
-    <label className={largo ? 'sm:col-span-2' : ''}>
-      {rotuloCampo(label)}
+    <div className={largo ? 'sm:col-span-2' : ''}>
+      <span className="flex items-center justify-between gap-2">
+        {rotuloCampo(label)}
+        {onDigitado ? (
+          <CheckboxValorDigitado checked={digitado === true} disabled={disabled} onChange={onDigitado} />
+        ) : null}
+      </span>
       <input
         type={tipo}
         value={tipo === 'date' ? value.slice(0, 10) : value}
@@ -254,7 +274,7 @@ function CampoTexto({
         className={inputClass}
         style={inputStyle}
       />
-    </label>
+    </div>
   );
 }
 
@@ -274,6 +294,7 @@ export function DadosNegocioBookSecao({
   onRecuosNegocio,
   onFichaTecnica,
   onPosicionamento,
+  onFontesManuais,
 }: {
   funis?: FunilLivroOpcao[];
   onLinkBca?: (url: string) => void;
@@ -290,6 +311,24 @@ export function DadosNegocioBookSecao({
   onRecuosNegocio?: (recuos: RecuosLote) => void;
   onFichaTecnica?: (reserva: ReservaFichaTecnica) => void;
   onPosicionamento?: (valor: { melhores: string; similares: string; superiores: string }) => void;
+  onFontesManuais?: (valor: {
+    topografia: boolean;
+    recuoFrontal: boolean;
+    recuoFundo: boolean;
+    recuoLateral: boolean;
+    suites: boolean;
+    banheiros: boolean;
+    vagas: boolean;
+    area: boolean;
+    alta: boolean;
+    media: boolean;
+    baixa: boolean;
+    precoMedio: boolean;
+    valorM2: boolean;
+    melhores: boolean;
+    similares: boolean;
+    superiores: boolean;
+  }) => void;
 }) {
   const [funilId, setFunilId] = useState('');
   const [cards, setCards] = useState<CardFunilLivro[]>([]);
@@ -315,6 +354,11 @@ export function DadosNegocioBookSecao({
   }
 
   function editar(chave: ChaveNegocioLivro, valor: string) {
+    setAviso(null);
+    setDraft((atual) => (atual ? { ...atual, [chave]: valor } : atual));
+  }
+
+  function editarManual(chave: ColunaCampoManual, valor: boolean) {
     setAviso(null);
     setDraft((atual) => (atual ? { ...atual, [chave]: valor } : atual));
   }
@@ -351,7 +395,25 @@ export function DadosNegocioBookSecao({
       similares: draft.pos_similares,
       superiores: draft.pos_superiores,
     });
-  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento]);
+    onFontesManuais?.({
+      topografia: draft.topografia_manual,
+      recuoFrontal: draft.recuo_frontal_manual,
+      recuoFundo: draft.recuo_fundo_manual,
+      recuoLateral: draft.recuo_lateral_manual,
+      suites: draft.casa_suites_manual,
+      banheiros: draft.casa_banheiros_manual,
+      vagas: draft.casa_vagas_cobertas_manual,
+      area: draft.casa_area_m2_manual,
+      alta: draft.mercado_compat_alta_manual,
+      media: draft.mercado_compat_media_manual,
+      baixa: draft.mercado_compat_baixa_manual,
+      precoMedio: draft.mercado_preco_medio_manual,
+      valorM2: draft.mercado_valor_m2_manual,
+      melhores: draft.pos_melhores_manual,
+      similares: draft.pos_similares_manual,
+      superiores: draft.pos_superiores_manual,
+    });
+  }, [draft, dados, cards, cardId, onLinkBca, onValorTerreno, onM2Terreno, onLote, onQuadra, onCustoObra, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;
@@ -366,6 +428,24 @@ export function DadosNegocioBookSecao({
     onRecuosNegocio?.(RECUOS_VAZIOS);
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
+    onFontesManuais?.({
+      topografia: false,
+      recuoFrontal: false,
+      recuoFundo: false,
+      recuoLateral: false,
+      suites: false,
+      banheiros: false,
+      vagas: false,
+      area: false,
+      alta: false,
+      media: false,
+      baixa: false,
+      precoMedio: false,
+      valorM2: false,
+      melhores: false,
+      similares: false,
+      superiores: false,
+    });
     if (!id) return;
     setCarregandoCards(true);
     try {
@@ -393,6 +473,24 @@ export function DadosNegocioBookSecao({
     onRecuosNegocio?.(RECUOS_VAZIOS);
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
+    onFontesManuais?.({
+      topografia: false,
+      recuoFrontal: false,
+      recuoFundo: false,
+      recuoLateral: false,
+      suites: false,
+      banheiros: false,
+      vagas: false,
+      area: false,
+      alta: false,
+      media: false,
+      baixa: false,
+      precoMedio: false,
+      valorM2: false,
+      melhores: false,
+      similares: false,
+      superiores: false,
+    });
     if (!id) return;
     setCarregandoDados(true);
     try {
@@ -590,8 +688,15 @@ export function DadosNegocioBookSecao({
               disabled={salvando}
               onChange={(valor) => editar('m2_terreno', valor)}
             />
-            <label>
-              {rotuloCampo('Topografia')}
+            <div>
+              <span className="flex items-center justify-between gap-2">
+                {rotuloCampo('Topografia')}
+                <CheckboxValorDigitado
+                  checked={draft.topografia_manual}
+                  disabled={salvando}
+                  onChange={(marcado) => editarManual('topografia_manual', marcado)}
+                />
+              </span>
               <SearchableSelect
                 className="mt-1 w-full"
                 size="md"
@@ -603,95 +708,125 @@ export function DadosNegocioBookSecao({
                 triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
                 options={TOPOGRAFIAS_LOTE.map((item) => ({ value: item, label: item }))}
               />
-            </label>
+            </div>
             <CampoTexto
               label="Recuo frontal (m)"
               value={draft.recuo_frontal_m}
               disabled={salvando}
+              digitado={draft.recuo_frontal_manual}
+              onDigitado={(marcado) => editarManual('recuo_frontal_manual', marcado)}
               onChange={(valor) => editar('recuo_frontal_m', valor)}
             />
             <CampoTexto
               label="Recuo de fundo (m)"
               value={draft.recuo_fundo_m}
               disabled={salvando}
+              digitado={draft.recuo_fundo_manual}
+              onDigitado={(marcado) => editarManual('recuo_fundo_manual', marcado)}
               onChange={(valor) => editar('recuo_fundo_m', valor)}
             />
             <CampoTexto
               label="Recuo lateral (m)"
               value={draft.recuo_lateral_m}
               disabled={salvando}
+              digitado={draft.recuo_lateral_manual}
+              onDigitado={(marcado) => editarManual('recuo_lateral_manual', marcado)}
               onChange={(valor) => editar('recuo_lateral_m', valor)}
             />
             <CampoTexto
               label="Suítes"
               value={draft.casa_suites}
               disabled={salvando}
+              digitado={draft.casa_suites_manual}
+              onDigitado={(marcado) => editarManual('casa_suites_manual', marcado)}
               onChange={(valor) => editar('casa_suites', valor)}
             />
             <CampoTexto
               label="Banheiros"
               value={draft.casa_banheiros}
               disabled={salvando}
+              digitado={draft.casa_banheiros_manual}
+              onDigitado={(marcado) => editarManual('casa_banheiros_manual', marcado)}
               onChange={(valor) => editar('casa_banheiros', valor)}
             />
             <CampoTexto
               label="Vagas cobertas"
               value={draft.casa_vagas_cobertas}
               disabled={salvando}
+              digitado={draft.casa_vagas_cobertas_manual}
+              onDigitado={(marcado) => editarManual('casa_vagas_cobertas_manual', marcado)}
               onChange={(valor) => editar('casa_vagas_cobertas', valor)}
             />
             <CampoTexto
               label="Área construída (m²)"
               value={draft.casa_area_m2}
               disabled={salvando}
+              digitado={draft.casa_area_m2_manual}
+              onDigitado={(marcado) => editarManual('casa_area_m2_manual', marcado)}
               onChange={(valor) => editar('casa_area_m2', valor)}
             />
             <CampoTexto
               label="Compatibilidade alta"
               value={draft.mercado_compat_alta}
               disabled={salvando}
+              digitado={draft.mercado_compat_alta_manual}
+              onDigitado={(marcado) => editarManual('mercado_compat_alta_manual', marcado)}
               onChange={(valor) => editar('mercado_compat_alta', valor)}
             />
             <CampoTexto
               label="Compatibilidade média"
               value={draft.mercado_compat_media}
               disabled={salvando}
+              digitado={draft.mercado_compat_media_manual}
+              onDigitado={(marcado) => editarManual('mercado_compat_media_manual', marcado)}
               onChange={(valor) => editar('mercado_compat_media', valor)}
             />
             <CampoTexto
               label="Compatibilidade baixa"
               value={draft.mercado_compat_baixa}
               disabled={salvando}
+              digitado={draft.mercado_compat_baixa_manual}
+              onDigitado={(marcado) => editarManual('mercado_compat_baixa_manual', marcado)}
               onChange={(valor) => editar('mercado_compat_baixa', valor)}
             />
             <CampoMoeda
               label="Preço médio"
               value={draft.mercado_preco_medio}
               disabled={salvando}
+              digitado={draft.mercado_preco_medio_manual}
+              onDigitado={(marcado) => editarManual('mercado_preco_medio_manual', marcado)}
               onChange={(valor) => editar('mercado_preco_medio', valor)}
             />
             <CampoMoeda
               label="Valor médio do m²"
               value={draft.mercado_valor_m2}
               disabled={salvando}
+              digitado={draft.mercado_valor_m2_manual}
+              onDigitado={(marcado) => editarManual('mercado_valor_m2_manual', marcado)}
               onChange={(valor) => editar('mercado_valor_m2', valor)}
             />
             <CampoTexto
               label="Avaliações melhores"
               value={draft.pos_melhores}
               disabled={salvando}
+              digitado={draft.pos_melhores_manual}
+              onDigitado={(marcado) => editarManual('pos_melhores_manual', marcado)}
               onChange={(valor) => editar('pos_melhores', valor)}
             />
             <CampoTexto
               label="Avaliações similares"
               value={draft.pos_similares}
               disabled={salvando}
+              digitado={draft.pos_similares_manual}
+              onDigitado={(marcado) => editarManual('pos_similares_manual', marcado)}
               onChange={(valor) => editar('pos_similares', valor)}
             />
             <CampoTexto
               label="Concorrentes superiores"
               value={draft.pos_superiores}
               disabled={salvando}
+              digitado={draft.pos_superiores_manual}
+              onDigitado={(marcado) => editarManual('pos_superiores_manual', marcado)}
               onChange={(valor) => editar('pos_superiores', valor)}
             />
             <CampoTexto

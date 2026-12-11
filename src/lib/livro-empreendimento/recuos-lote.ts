@@ -157,6 +157,26 @@ export function recuosDeMedidas(frontal: unknown, fundo: unknown, lateral: unkno
   }
 }
 
+/** Cada lado usa o checklist, ou a medida digitada quando o checkbox daquele lado está marcado. */
+export function recuosComFonte(
+  automatico: RecuosLote | null | undefined,
+  digitado: RecuosLote | null | undefined,
+  manual: { frontal: boolean; fundos: boolean; lateral: boolean },
+): RecuosLote {
+  const auto = automatico ?? RECUOS_VAZIOS
+  const dig = digitado ?? RECUOS_VAZIOS
+  const escolher = (atual: string | null, reserva: string | null, marcado: boolean) => {
+    if (marcado) return numeroRecuo(reserva) != null ? reserva : null
+    return numeroRecuo(atual) != null ? atual : null
+  }
+  return {
+    frontal: escolher(auto.frontal, dig.frontal, manual.frontal),
+    fundos: escolher(auto.fundos, dig.fundos, manual.fundos),
+    direita: escolher(auto.direita, dig.direita, manual.lateral),
+    esquerda: escolher(auto.esquerda, dig.esquerda, manual.lateral),
+  }
+}
+
 /** Preenche só o que a primeira leitura deixou vazio. */
 export function completarRecuos(
   primeiro: RecuosLote | null | undefined,

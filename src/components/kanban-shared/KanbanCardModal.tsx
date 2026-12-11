@@ -193,6 +193,8 @@ import {
   topografiaValida,
 } from '@/lib/livro-empreendimento/recuos-lote';
 import { contagemInformada, medidaInformada, moedaInformada } from '@/lib/livro-empreendimento/ficha-tecnica';
+import { textoComFonte } from '@/lib/livro-empreendimento/campo-manual';
+import { CheckboxValorDigitado } from '@/components/kanban-shared/CheckboxValorDigitado';
 import { mesclarDraftLateral } from '@/lib/kanban/mesclar-draft-lateral';
 import {
   opcoesTipoNegociacaoComValorAtual,
@@ -3949,6 +3951,22 @@ export function KanbanCardModal({
           pos_melhores: contagemInformada(draft.pos_melhores),
           pos_similares: contagemInformada(draft.pos_similares),
           pos_superiores: contagemInformada(draft.pos_superiores),
+          topografia_manual: draft.topografia_manual,
+          recuo_frontal_manual: draft.recuo_frontal_manual,
+          recuo_fundo_manual: draft.recuo_fundo_manual,
+          recuo_lateral_manual: draft.recuo_lateral_manual,
+          casa_suites_manual: draft.casa_suites_manual,
+          casa_banheiros_manual: draft.casa_banheiros_manual,
+          casa_vagas_cobertas_manual: draft.casa_vagas_cobertas_manual,
+          casa_area_m2_manual: draft.casa_area_m2_manual,
+          mercado_compat_alta_manual: draft.mercado_compat_alta_manual,
+          mercado_compat_media_manual: draft.mercado_compat_media_manual,
+          mercado_compat_baixa_manual: draft.mercado_compat_baixa_manual,
+          mercado_preco_medio_manual: draft.mercado_preco_medio_manual,
+          mercado_valor_m2_manual: draft.mercado_valor_m2_manual,
+          pos_melhores_manual: draft.pos_melhores_manual,
+          pos_similares_manual: draft.pos_similares_manual,
+          pos_superiores_manual: draft.pos_superiores_manual,
         },
         basePath: basePathRef.current,
       });
@@ -8448,8 +8466,14 @@ export function KanbanCardModal({
                         className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                       />
                     </label>
-                    <label className="block">
-                      <span className="text-[11px] font-medium text-stone-500">Topografia</span>
+                    <div className="block">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-stone-500">Topografia</span>
+                        <CheckboxValorDigitado
+                          checked={negocioDraft.topografia_manual}
+                          onChange={(topografia_manual) => editarNegocioDraft((d) => ({ ...d, topografia_manual }))}
+                        />
+                      </span>
                       <SearchableSelect
                         value={negocioDraft.topografia}
                         onChange={(v) => editarNegocioDraft((d) => ({ ...d, topografia: topografiaValida(v) ?? '' }))}
@@ -8457,173 +8481,263 @@ export function KanbanCardModal({
                         className="mt-0.5"
                         options={TOPOGRAFIAS_LOTE.map((nome) => ({ value: nome, label: nome }))}
                       />
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Recuo frente (m)</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Recuo frente (m)</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.recuo_frontal_manual}
+                            onChange={(recuo_frontal_manual) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={negocioDraft.recuo_frontal_m}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_m: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Recuo fundo (m)</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Recuo fundo (m)</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.recuo_fundo_manual}
+                            onChange={(recuo_fundo_manual) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={negocioDraft.recuo_fundo_m}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_m: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Recuos laterais (m)</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Recuos laterais (m)</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.recuo_lateral_manual}
+                            onChange={(recuo_lateral_manual) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={negocioDraft.recuo_lateral_m}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_m: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Suítes</span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Suítes</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.casa_suites_manual}
+                            onChange={(casa_suites_manual) => editarNegocioDraft((d) => ({ ...d, casa_suites_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.casa_suites}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_suites: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Banheiros</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Banheiros</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.casa_banheiros_manual}
+                            onChange={(casa_banheiros_manual) => editarNegocioDraft((d) => ({ ...d, casa_banheiros_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.casa_banheiros}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_banheiros: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Vagas cobertas</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Vagas cobertas</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.casa_vagas_cobertas_manual}
+                            onChange={(casa_vagas_cobertas_manual) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.casa_vagas_cobertas}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Área construída (m²)</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Área construída (m²)</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.casa_area_m2_manual}
+                            onChange={(casa_area_m2_manual) => editarNegocioDraft((d) => ({ ...d, casa_area_m2_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={negocioDraft.casa_area_m2}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_area_m2: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Compat. alta</span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Compat. alta</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.mercado_compat_alta_manual}
+                            onChange={(mercado_compat_alta_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.mercado_compat_alta}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Compat. média</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Compat. média</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.mercado_compat_media_manual}
+                            onChange={(mercado_compat_media_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.mercado_compat_media}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Compat. baixa</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Compat. baixa</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.mercado_compat_baixa_manual}
+                            onChange={(mercado_compat_baixa_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.mercado_compat_baixa}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Preço médio</span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Preço médio</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.mercado_preco_medio_manual}
+                            onChange={(mercado_preco_medio_manual) => editarNegocioDraft((d) => ({ ...d, mercado_preco_medio_manual }))}
+                          />
+                        </span>
                         <KanbanCardModalMoedaField
                           value={negocioDraft.mercado_preco_medio}
                           onChange={(mercado_preco_medio) => editarNegocioDraft((d) => ({ ...d, mercado_preco_medio }))}
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Valor médio do m²</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Valor médio do m²</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.mercado_valor_m2_manual}
+                            onChange={(mercado_valor_m2_manual) => editarNegocioDraft((d) => ({ ...d, mercado_valor_m2_manual }))}
+                          />
+                        </span>
                         <KanbanCardModalMoedaField
                           value={negocioDraft.mercado_valor_m2}
                           onChange={(mercado_valor_m2) => editarNegocioDraft((d) => ({ ...d, mercado_valor_m2 }))}
                         />
-                      </label>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Avaliações melhores</span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Avaliações melhores</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.pos_melhores_manual}
+                            onChange={(pos_melhores_manual) => editarNegocioDraft((d) => ({ ...d, pos_melhores_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.pos_melhores}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_melhores: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Avaliações similares</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Avaliações similares</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.pos_similares_manual}
+                            onChange={(pos_similares_manual) => editarNegocioDraft((d) => ({ ...d, pos_similares_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.pos_similares}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_similares: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">Concorrentes superiores</span>
+                      </div>
+                      <div className="block">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-stone-500">Concorrentes superiores</span>
+                          <CheckboxValorDigitado
+                            checked={negocioDraft.pos_superiores_manual}
+                            onChange={(pos_superiores_manual) => editarNegocioDraft((d) => ({ ...d, pos_superiores_manual }))}
+                          />
+                        </span>
                         <input
                           type="number"
                           step="1"
                           min="0"
                           value={negocioDraft.pos_superiores}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_superiores: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className="mt-0.5 min-h-11 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
                         />
-                      </label>
+                      </div>
                     </div>
                     {renderNegocioLinkCampo(
                       'Contratos',
@@ -8842,59 +8956,65 @@ export function KanbanCardModal({
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Topografia</div>
-                      <div className="text-xs text-stone-800">{displayOrDash(topografiaValida(proc.topografia))}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(displayOrDash(topografiaValida(proc.topografia)), proc.topografia_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Recuos</div>
                       <div className="text-xs text-stone-800">
-                        {displayOrDash(
-                          textoMedidasRecuos(
-                            recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m),
+                        {textoComFonte(
+                          displayOrDash(
+                            textoMedidasRecuos(
+                              recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m),
+                            ),
                           ),
+                          proc.recuo_frontal_manual || proc.recuo_fundo_manual || proc.recuo_lateral_manual,
                         )}
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Suítes</div>
-                      <div className="text-xs text-stone-800">{proc.casa_suites != null ? proc.casa_suites : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_suites != null ? String(proc.casa_suites) : '—', proc.casa_suites_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Banheiros</div>
-                      <div className="text-xs text-stone-800">{proc.casa_banheiros != null ? proc.casa_banheiros : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_banheiros != null ? String(proc.casa_banheiros) : '—', proc.casa_banheiros_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Vagas cobertas</div>
-                      <div className="text-xs text-stone-800">{proc.casa_vagas_cobertas != null ? proc.casa_vagas_cobertas : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '—', proc.casa_vagas_cobertas_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Área construída</div>
-                      <div className="text-xs text-stone-800">{proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—', proc.casa_area_m2_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Compatibilidade</div>
                       <div className="text-xs text-stone-800">
-                        {`${proc.mercado_compat_alta ?? '—'} alta · ${proc.mercado_compat_media ?? '—'} média · ${proc.mercado_compat_baixa ?? '—'} baixa`}
+                        {textoComFonte(
+                          `${proc.mercado_compat_alta ?? '—'} alta · ${proc.mercado_compat_media ?? '—'} média · ${proc.mercado_compat_baixa ?? '—'} baixa`,
+                          proc.mercado_compat_alta_manual || proc.mercado_compat_media_manual || proc.mercado_compat_baixa_manual,
+                        )}
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Preço médio</div>
-                      <div className="text-xs text-stone-800">{fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ','))}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ',')), proc.mercado_preco_medio_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Valor médio do m²</div>
-                      <div className="text-xs text-stone-800">{fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ','))}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ',')), proc.mercado_valor_m2_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Avaliações melhores</div>
-                      <div className="text-xs text-stone-800">{proc.pos_melhores != null ? proc.pos_melhores : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_melhores != null ? String(proc.pos_melhores) : '—', proc.pos_melhores_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Avaliações similares</div>
-                      <div className="text-xs text-stone-800">{proc.pos_similares != null ? proc.pos_similares : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_similares != null ? String(proc.pos_similares) : '—', proc.pos_similares_manual)}</div>
                     </div>
                     <div>
                       <div className="text-[11px] font-medium text-stone-500">Concorrentes superiores</div>
-                      <div className="text-xs text-stone-800">{proc.pos_superiores != null ? proc.pos_superiores : '—'}</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_superiores != null ? String(proc.pos_superiores) : '—', proc.pos_superiores_manual)}</div>
                     </div>
                     {isTipoPermutaParcial(proc.tipo_aquisicao_terreno) ? (
                       <div>
