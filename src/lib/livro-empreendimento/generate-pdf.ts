@@ -10,7 +10,7 @@ import { montarPptxEditavel } from '@/lib/livro-empreendimento/pptx-editavel'
  * Lá usamos `@sparticuz/chromium` (Chrome 143) com `puppeteer-core`.
  * Localmente continua o Puppeteer com o Chrome instalado na máquina.
  */
-const ARGS_LOCAL = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu']
+const ARGS_LOCAL = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
 const LARGURA_PX = 1334
 const ALTURA_PX = 750
 
@@ -39,7 +39,11 @@ export async function generateBook(html: string, formato: 'pdf' | 'pptx'): Promi
 
   try {
     const page = await browser.newPage()
-    await page.setViewport({ width: LARGURA_PX, height: ALTURA_PX, deviceScaleFactor: 2 })
+    await page.setViewport({
+      width: LARGURA_PX,
+      height: ALTURA_PX,
+      deviceScaleFactor: formato === 'pdf' ? 2 : 1,
+    })
     await page.setContent(html, {
       waitUntil: 'load',
       timeout: 60000,
@@ -67,8 +71,8 @@ export async function generateBook(html: string, formato: 'pdf' | 'pptx'): Promi
       }))
     }
 
-    return montarPptxEditavel(page)
+    return await montarPptxEditavel(page)
   } finally {
-    await browser.close()
+    await browser.close().catch(() => undefined)
   }
 }
