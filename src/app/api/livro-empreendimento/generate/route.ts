@@ -70,6 +70,31 @@ function metroLivro(value: unknown): string | null {
   return `${texto} m²`
 }
 
+async function m2CasaDoCard(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  cardId: string | undefined,
+): Promise<string | undefined> {
+  const id = String(cardId ?? '').trim()
+  if (!id) return undefined
+  const { data: card, error } = await supabase
+    .from('kanban_cards')
+    .select('processo_step_one_id')
+    .eq('id', id)
+    .maybeSingle()
+  if (error || !card) return undefined
+  const processoId = String((card as { processo_step_one_id?: string | null }).processo_step_one_id ?? '').trim()
+  if (!processoId) return undefined
+  const { data: proc, error: procErr } = await supabase
+    .from('processo_step_one')
+    .select('m2_casa')
+    .eq('id', processoId)
+    .maybeSingle()
+  if (procErr || !proc) return undefined
+  const valor = (proc as { m2_casa?: number | string | null }).m2_casa
+  if (valor == null || valor === '') return undefined
+  return String(valor)
+}
+
 function imagensLote(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return value.slice(0, 3).map((item) => {
@@ -375,7 +400,7 @@ export async function POST(request: NextRequest) {
         banheiros: casa_banheiros,
         vagas: casa_vagas,
         areaM2: casa_area,
-        areaVenda: m2_casa,
+        areaVenda: (await m2CasaDoCard(supabase, kanban_card_id)) || m2_casa,
       }, fontes),
       mercado: completarMercado(mercado, {
         alta: mercado_alta,

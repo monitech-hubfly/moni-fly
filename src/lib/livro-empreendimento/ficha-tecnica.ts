@@ -62,7 +62,7 @@ function numeroAutomatico(valor: number | null | undefined): number | null {
 }
 
 /** Suítes, banheiros e vagas vêm do comitê, ou do valor digitado quando o checkbox está marcado.
- *  A área de vendas vem do M² Casa, ou da área construída digitada quando o checkbox está marcado.
+ *  A área de vendas vem sempre do M² Casa.
  */
 export function completarFichaCasa(
   principal: FichaCasaLivro | null | undefined,
@@ -72,7 +72,7 @@ export function completarFichaCasa(
   const suites = manual.suites ? contagemInformada(reserva.suites) : numeroAutomatico(principal?.suites)
   const banheiros = manual.banheiros ? contagemInformada(reserva.banheiros) : numeroAutomatico(principal?.banheiros)
   const vagas = manual.vagas ? contagemInformada(reserva.vagas) : numeroAutomatico(principal?.vagas)
-  const areaM2 = manual.area ? medidaInformada(reserva.areaM2) : medidaInformada(reserva.areaVenda)
+  const areaM2 = medidaInformada(reserva.areaVenda)
   if (suites == null && banheiros == null && vagas == null && areaM2 == null) return null
   return {
     suites: suites ?? 0,

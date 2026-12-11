@@ -174,6 +174,7 @@ export function BookDoEmpreendimentoGerador({
   const [valorTerreno, setValorTerreno] = useState('');
   const [m2Terreno, setM2Terreno] = useState('');
   const [m2Casa, setM2Casa] = useState('');
+  const [cardNegocioId, setCardNegocioId] = useState('');
   const [loteNegocio, setLoteNegocio] = useState('');
   const [quadraNegocio, setQuadraNegocio] = useState('');
   const [custoObra, setCustoObra] = useState('');
@@ -214,6 +215,9 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirM2Casa = useCallback((valor: string) => {
     setM2Casa(valor.trim());
+  }, []);
+  const definirCardNegocio = useCallback((id: string) => {
+    setCardNegocioId(id.trim());
   }, []);
   const definirLote = useCallback((valor: string) => {
     setLoteNegocio(valor.trim());
@@ -293,6 +297,7 @@ export function BookDoEmpreendimentoGerador({
         body: JSON.stringify({
           casa_codigo: modeloSelecionado,
           condominio_id: condominioId,
+          kanban_card_id: cardNegocioId || undefined,
           conteudo_site: conteudoSite,
           imagens_lote: imagensLote,
           link_bca: linkBca || undefined,
@@ -498,6 +503,7 @@ export function BookDoEmpreendimentoGerador({
           onValorTerreno={definirValorTerreno}
           onM2Terreno={definirM2Terreno}
           onM2Casa={definirM2Casa}
+          onCardId={definirCardNegocio}
           onLote={definirLote}
           onQuadra={definirQuadra}
           onCustoObra={definirCustoObra}

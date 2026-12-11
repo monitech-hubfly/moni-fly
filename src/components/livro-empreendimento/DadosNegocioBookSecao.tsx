@@ -284,6 +284,7 @@ export function DadosNegocioBookSecao({
   onValorTerreno,
   onM2Terreno,
   onM2Casa,
+  onCardId,
   onLote,
   onQuadra,
   onCustoObra,
@@ -302,6 +303,7 @@ export function DadosNegocioBookSecao({
   onValorTerreno?: (valor: string) => void;
   onM2Terreno?: (valor: string) => void;
   onM2Casa?: (valor: string) => void;
+  onCardId?: (id: string) => void;
   onLote?: (valor: string) => void;
   onQuadra?: (valor: string) => void;
   onCustoObra?: (valor: string) => void;
@@ -431,6 +433,7 @@ export function DadosNegocioBookSecao({
     onRecuosNegocio?.(RECUOS_VAZIOS);
     onFichaTecnica?.(RESERVA_FICHA_VAZIA);
     onM2Casa?.('');
+    onCardId?.('');
     onPosicionamento?.({ melhores: '', similares: '', superiores: '' });
     onFontesManuais?.({
       topografia: false,
@@ -469,6 +472,7 @@ export function DadosNegocioBookSecao({
   async function selecionarCard(id: string) {
     const pedido = ++pedidoCardRef.current;
     setCardId(id);
+    onCardId?.(id);
     setDados(null);
     setErro(null);
     setAviso(null);
