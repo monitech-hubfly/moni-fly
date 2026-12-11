@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { OcupacaoComite } from './comite-pptx'
+import { diagramarPrecoFaixa } from './preco-faixa'
 import { textoLinhaRecuos, type RecuosLote } from './recuos-lote'
 
 let logoMoniCache: string | null = null
@@ -500,9 +501,10 @@ function renderLocalizacao(ctx: BookContext): string {
 }
 
 function precoFaixa(preco: string): string {
-  const partes = preco.split(/\s*[–—-]\s*/)
-  if (partes.length < 2) return escapeHtml(preco)
-  return `${escapeHtml(partes[0])}<br/>– ${escapeHtml(partes.slice(1).join(' – '))}`
+  const diagrama = diagramarPrecoFaixa(preco)
+  return diagrama.linhas
+    .map((linha) => `<span class="fx-preco-linha">${escapeHtml(linha)}</span>`)
+    .join('<br/>')
 }
 
 function renderFaixasLote(ctx: BookContext): string {
@@ -3040,6 +3042,10 @@ function estilos(): string {
       font-weight: bold;
       line-height: 1.15;
       color: var(--gold);
+    }
+
+    .fx-preco-linha {
+      white-space: nowrap;
     }
 
     .blank {
