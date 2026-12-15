@@ -130,6 +130,7 @@ const NEGOCIO_COPY_FIELDS = [
   'prazo_instrumento_garantidor_data',
   'negociacao_linhas',
   'pct_compra_parcial_terreno',
+  'valor_compra_parcial',
   'pct_vgv_terrenista',
   'm2_terreno',
   'm2_casa',

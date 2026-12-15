@@ -104,6 +104,11 @@ function camposDoProcesso(dados: DadosNegocioLivro): { key: string; label: strin
       label: '% Compra Parcial Terreno',
       valor: percentual(proc.pct_compra_parcial_terreno),
     });
+    campos.push({
+      key: 'valor_parcial',
+      label: 'Valor Compra Parcial',
+      valor: fmtMoedaKanban(proc.valor_compra_parcial),
+    });
   }
   if (isTipoPermutaVGV(tipo)) {
     campos.push({
@@ -698,6 +703,14 @@ export function DadosNegocioBookSecao({
                 value={draft.pct_compra_parcial_terreno}
                 disabled={salvando}
                 onChange={(valor) => editar('pct_compra_parcial_terreno', valor)}
+              />
+            ) : null}
+            {isTipoPermutaParcial(draft.tipo_aquisicao_terreno) ? (
+              <CampoMoeda
+                label="Valor Compra Parcial"
+                value={draft.valor_compra_parcial}
+                disabled={salvando}
+                onChange={(valor) => editar('valor_compra_parcial', valor)}
               />
             ) : null}
             {isTipoPermutaVGV(draft.tipo_aquisicao_terreno) ? (

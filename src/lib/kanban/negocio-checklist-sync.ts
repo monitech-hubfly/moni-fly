@@ -26,6 +26,7 @@ const CAMPOS_TEXTO = [
   'custo_obra',
   'divida_obra',
   'valor_recompra',
+  'valor_compra_parcial',
   'link_pasta_drive',
   'link_bca',
   'link_gbox',

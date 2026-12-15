@@ -44,6 +44,7 @@ export type NegocioDraftKanban = {
   negociacao_linhas: NegociacaoLinhaDraft[];
   // Novos campos
   pct_compra_parcial_terreno: string;
+  valor_compra_parcial: string;
   pct_vgv_terrenista: string;
   m2_terreno: string;
   m2_casa: string;
@@ -117,6 +118,7 @@ export function negocioDraftVazio(): NegocioDraftKanban {
     prazo_instrumento_garantidor: { ...NEGOCIO_PRAZO_INSTRUMENTO_DRAFT_PADRAO },
     negociacao_linhas: negociacaoLinhasDraftPadrao(),
     pct_compra_parcial_terreno: '',
+    valor_compra_parcial: '',
     pct_vgv_terrenista: '',
     m2_terreno: '',
     m2_casa: '',
@@ -200,6 +202,7 @@ export function negocioDraftFromProcesso(
       negocioPrazoInstrumentoDraftFromProcesso(proc, opcoes),
     negociacao_linhas: negociacaoLinhasDraftFromLinhas(proc.negociacao_linhas ?? []),
     pct_compra_parcial_terreno: proc.pct_compra_parcial_terreno != null ? String(proc.pct_compra_parcial_terreno) : '',
+    valor_compra_parcial: moedaCampoValorInicial(proc.valor_compra_parcial),
     pct_vgv_terrenista: proc.pct_vgv_terrenista != null ? String(proc.pct_vgv_terrenista) : '',
     m2_terreno: proc.m2_terreno != null ? String(proc.m2_terreno) : '',
     m2_casa: proc.m2_casa != null ? String(proc.m2_casa) : '',

@@ -93,6 +93,7 @@ export type ProcessoModalNegocioPreObra = {
   negociacao_linhas: NegociacaoLinha[];
   // Novos campos
   pct_compra_parcial_terreno: number | null;
+  valor_compra_parcial: string | null;
   pct_vgv_terrenista: number | null;
   m2_terreno: number | null;
   m2_casa: number | null;
@@ -342,6 +343,7 @@ export type ProcessoNegocioUpdatePayload = {
   negociacao_linhas?: NegociacaoLinhaDb[] | null;
   // Novos campos
   pct_compra_parcial_terreno?: number | null;
+  valor_compra_parcial?: string | null;
   pct_vgv_terrenista?: number | null;
   m2_terreno?: number | null;
   m2_casa?: number | null;
@@ -433,6 +435,10 @@ const PROCESSO_UPDATE_NEW_KEYS = [
 ] as const;
 
 const PROCESSO_UPDATE_BOOK_CREDITO_KEYS = ['book_empreendimento', 'check_analise_credito'] as const;
+
+/** 701 — opcional até a migration existir no banco. */
+const PROCESSO_SELECT_COMPRA_PARCIAL = 'valor_compra_parcial';
+const PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS = ['valor_compra_parcial'] as const;
 
 const PROCESSO_UPDATE_FICHA_LOTE_KEYS = [
   'topografia',
@@ -529,6 +535,8 @@ async function aplicarBookCredito(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const book = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_BOOK_CREDITO_KEYS);
   if (!book.ok) return book;
+  const compra = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS);
+  if (!compra.ok) return compra;
   const ozempic = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS);
   if (!ozempic.ok) return ozempic;
   const fichaLote = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_FICHA_LOTE_KEYS);
@@ -827,6 +835,7 @@ function mapProcesso(r: Record<string, unknown> | null): ProcessoModalNegocioPre
     negociacao_linhas: parseNegociacaoLinhasFromDb(r.negociacao_linhas),
     // Novos campos
     pct_compra_parcial_terreno: gi('pct_compra_parcial_terreno'),
+    valor_compra_parcial: g('valor_compra_parcial'),
     pct_vgv_terrenista: gi('pct_vgv_terrenista'),
     m2_terreno: gi('m2_terreno'),
     m2_casa: gi('m2_casa'),
@@ -909,6 +918,11 @@ async function fetchProcessoById(supabase: SupabaseClient, id: string) {
       .select(PROCESSO_SELECT_MANUAL)
       .eq('id', id)
       .maybeSingle();
+    const compraParcial = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_COMPRA_PARCIAL)
+      .eq('id', id)
+      .maybeSingle();
     return mapProcesso({
       ...base,
       ...(extra.error || !extra.data ? {} : (extra.data as unknown as Record<string, unknown>)),
@@ -917,6 +931,7 @@ async function fetchProcessoById(supabase: SupabaseClient, id: string) {
       ...(tecnica.error || !tecnica.data ? {} : (tecnica.data as unknown as Record<string, unknown>)),
       ...(posicionamento.error || !posicionamento.data ? {} : (posicionamento.data as unknown as Record<string, unknown>)),
       ...(manual.error || !manual.data ? {} : (manual.data as unknown as Record<string, unknown>)),
+      ...(compraParcial.error || !compraParcial.data ? {} : (compraParcial.data as unknown as Record<string, unknown>)),
     });
   }
 

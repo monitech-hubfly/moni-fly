@@ -297,6 +297,9 @@ function SecaoNegocio({
           valor={proc.pct_compra_parcial_terreno != null ? `${proc.pct_compra_parcial_terreno}%` : '—'}
         />
       ) : null}
+      {isTipoPermutaParcial(tipo) ? (
+        <CampoReadonly label="Valor Compra Parcial" valor={fmtMoedaKanban(proc.valor_compra_parcial)} />
+      ) : null}
       {isTipoPermutaVGV(tipo) ? (
         <CampoReadonly
           label="% VGV Terrenista"

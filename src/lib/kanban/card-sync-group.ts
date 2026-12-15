@@ -445,6 +445,7 @@ export const PROCESSO_CAMPOS_SYNC = [
   'prazo_instrumento_garantidor_fase_id',
   'prazo_instrumento_garantidor_data',
   'pct_compra_parcial_terreno',
+  'valor_compra_parcial',
   'pct_vgv_terrenista',
   'm2_terreno',
   'm2_casa',
