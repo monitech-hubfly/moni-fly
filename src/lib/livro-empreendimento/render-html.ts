@@ -293,7 +293,7 @@ function renderCover(ctx: BookContext): string {
     ${imgHtml}
     <div class="cover-overlay"></div>
     <div class="cover-top-left">${topIcon}</div>
-    <div class="cover-content">
+    <div class="cover-content cover-content-capa">
       <p class="cover-kicker">Discover Casa Living</p>
       <h1 class="cover-titulo"><span class="cover-word-casa">Casa</span><span class="cover-word-codigo"> ${codigo}</span></h1>
       <p class="cover-subtitulo">Um modelo residencial da coleção Casa Moní</p>
@@ -1276,6 +1276,10 @@ function estilos(): string {
       z-index: 2;
     }
 
+    .cover-content-capa {
+      bottom: 30mm;
+    }
+
     .cover-kicker {
       font-family: Inter, Arial, Helvetica, sans-serif;
       font-size: 13px;
@@ -1358,7 +1362,7 @@ function estilos(): string {
       width: 100%;
       height: 0.5px;
       background: rgba(255,255,255,0.20);
-      margin-bottom: 4.5mm;
+      margin-bottom: 5.5mm;
     }
 
     .cover-footer-row {
@@ -1379,8 +1383,6 @@ function estilos(): string {
     }
 
     .cover-footer-label {
-      position: relative;
-      top: -2.8mm;
       font-family: Inter, Arial, Helvetica, sans-serif;
       font-size: 12px;
       line-height: 1;
