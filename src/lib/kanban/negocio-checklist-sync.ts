@@ -6,6 +6,7 @@ import {
   negocioPrazoValoresFromProcessoRow,
   type NegocioPrazoDraft,
 } from '@/lib/kanban/dados-negocio-prazo';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProcessoNegocioUpdatePayload } from '@/lib/kanban/kanban-card-modal-detalhes';
 import { parseNumeroPtBr } from '@/lib/dashboard-novos-negocios/parseMoney';
 import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual';
@@ -175,6 +176,31 @@ export function processoPatchFromChecklistNegocio(
     return { [campo]: raw || null } as ProcessoNegocioUpdatePayload;
   }
   return null;
+}
+
+function textoValorChecklist(valor: unknown): string {
+  if (typeof valor === 'string') return valor.trim();
+  if (typeof valor === 'number' && Number.isFinite(valor)) return String(valor);
+  return '';
+}
+
+/** Valor Compra Parcial gravado no espelho do card quando a coluna do processo está vazia. */
+export async function valorCompraParcialDoChecklist(
+  supabase: SupabaseClient,
+  cardId: string,
+): Promise<string | null> {
+  const id = String(cardId ?? '').trim();
+  if (!id) return null;
+
+  const { data, error } = await supabase
+    .from('kanban_card_checklist_compartilhado')
+    .select('valor')
+    .eq('card_id', id)
+    .eq('chave', chaveNegocioChecklist('valor_compra_parcial'))
+    .maybeSingle();
+  if (error || !data) return null;
+  const texto = textoValorChecklist((data as { valor?: unknown }).valor);
+  return texto || null;
 }
 
 export function checklistLinhasFromNegocioPayload(

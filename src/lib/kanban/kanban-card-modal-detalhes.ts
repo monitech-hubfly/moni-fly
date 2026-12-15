@@ -520,11 +520,39 @@ async function aplicarColunasOpcionais(
   processoId: string,
   payload: ProcessoNegocioUpdatePayload,
   keys: readonly string[],
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const extra = pickPayload(payload, keys);
+  const extra = semApagarCampoPreenchido(pickPayload(payload, keys), atual, leituraOk);
   if (Object.keys(extra).length === 0) return { ok: true };
   const { error } = await supabase.from('processo_step_one').update(extra as never).eq('id', processoId);
   if (!error || isMissingColumnError(error)) return { ok: true };
+  return { ok: false, error: error.message };
+}
+
+async function aplicarValorCompraParcial(
+  supabase: SupabaseClient,
+  processoId: string,
+  payload: ProcessoNegocioUpdatePayload,
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const extra = semApagarCampoPreenchido(
+    pickPayload(payload, PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS),
+    atual,
+    leituraOk,
+  );
+  if (Object.keys(extra).length === 0) return { ok: true };
+  const preenchido = String(extra.valor_compra_parcial ?? '').trim() !== '';
+  const { error } = await supabase.from('processo_step_one').update(extra as never).eq('id', processoId);
+  if (!error) return { ok: true };
+  if (isMissingColumnError(error) && preenchido) {
+    return {
+      ok: false,
+      error: 'Não foi possível gravar Valor Compra Parcial: a coluna ainda não existe neste banco.',
+    };
+  }
+  if (isMissingColumnError(error)) return { ok: true };
   return { ok: false, error: error.message };
 }
 
@@ -532,20 +560,64 @@ async function aplicarBookCredito(
   supabase: SupabaseClient,
   processoId: string,
   payload: ProcessoNegocioUpdatePayload,
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const book = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_BOOK_CREDITO_KEYS);
+  const book = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_BOOK_CREDITO_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!book.ok) return book;
-  const compra = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS);
+  const compra = await aplicarValorCompraParcial(supabase, processoId, payload, atual, leituraOk);
   if (!compra.ok) return compra;
-  const ozempic = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS);
+  const ozempic = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!ozempic.ok) return ozempic;
-  const fichaLote = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_FICHA_LOTE_KEYS);
+  const fichaLote = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_FICHA_LOTE_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!fichaLote.ok) return fichaLote;
-  const tecnica = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_FICHA_TECNICA_KEYS);
+  const tecnica = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_FICHA_TECNICA_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!tecnica.ok) return tecnica;
-  const posicionamento = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_POSICIONAMENTO_KEYS);
+  const posicionamento = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_POSICIONAMENTO_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!posicionamento.ok) return posicionamento;
-  return aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_MANUAL_KEYS);
+  return aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_MANUAL_KEYS,
+    atual,
+    leituraOk,
+  );
 }
 
 /** Atualiza dados do negócio; faz fallback se colunas novas ainda não existirem no banco. */
@@ -594,9 +666,9 @@ export async function updateProcessoNegocioCampos(
     atual,
     leituraOk,
   );
-  if (Object.keys(full).length === 0) return aplicarBookCredito(supabase, processoId, payload);
+  if (Object.keys(full).length === 0) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   const { error } = await supabase.from('processo_step_one').update(full as never).eq('id', processoId);
-  if (!error) return aplicarBookCredito(supabase, processoId, payload);
+  if (!error) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(error)) return { ok: false, error: error.message };
 
   // Fallback: sem colunas novas
@@ -611,7 +683,7 @@ export async function updateProcessoNegocioCampos(
     leituraOk,
   );
   const { error: errSemNovos } = await supabase.from('processo_step_one').update(semNovos as never).eq('id', processoId);
-  if (!errSemNovos) return aplicarBookCredito(supabase, processoId, payload);
+  if (!errSemNovos) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(errSemNovos)) return { ok: false, error: errSemNovos.message };
 
   const semPrazo = semApagarCampoPreenchido(
@@ -624,7 +696,7 @@ export async function updateProcessoNegocioCampos(
     leituraOk,
   );
   const { error: errSemPrazo } = await supabase.from('processo_step_one').update(semPrazo as never).eq('id', processoId);
-  if (!errSemPrazo) return aplicarBookCredito(supabase, processoId, payload);
+  if (!errSemPrazo) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(errSemPrazo)) return { ok: false, error: errSemPrazo.message };
 
   const legacyOnly = semApagarCampoPreenchido(
@@ -634,7 +706,7 @@ export async function updateProcessoNegocioCampos(
   );
   const { error: errLegacy } = await supabase.from('processo_step_one').update(legacyOnly as never).eq('id', processoId);
   if (errLegacy) return { ok: false, error: errLegacy.message };
-  return aplicarBookCredito(supabase, processoId, payload);
+  return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
 }
 
 function tituloParaNumeroFranquia(titulo: string): string {
@@ -1191,6 +1263,18 @@ async function fetchEmpresasForCard(
   return { incorporadora, gestora, spe };
 }
 
+async function comValorCompraParcialDoGrupo(
+  supabase: SupabaseClient,
+  cardId: string,
+  processo: ProcessoModalNegocioPreObra | null,
+): Promise<ProcessoModalNegocioPreObra | null> {
+  if (!processo || String(processo.valor_compra_parcial ?? '').trim()) return processo;
+  const { valorCompraParcialDoChecklist } = await import('@/lib/kanban/negocio-checklist-sync');
+  const espelho = await valorCompraParcialDoChecklist(supabase, cardId);
+  if (!espelho) return processo;
+  return { ...processo, valor_compra_parcial: espelho };
+}
+
 /**
  * Carrega rede + processo para o painel esquerdo do `KanbanCardModal`.
  */
@@ -1209,7 +1293,11 @@ export async function fetchKanbanCardModalDetalhes(
   const { origem, cardId, cardTitulo, redeFranqueadoId, cardProjetoId, cardProcessoStepOneId } = params;
 
   if (origem === 'legado') {
-    const processo = await fetchProcessoById(supabase, cardId);
+    const processo = await comValorCompraParcialDoGrupo(
+      supabase,
+      cardId,
+      await fetchProcessoById(supabase, cardId),
+    );
     const rede = await resolverRedeModal(supabase, {
       origemRedeId: processo?.origem_rede_franqueados_id,
       numeroFranquia: processo?.numero_franquia,
@@ -1243,10 +1331,14 @@ export async function fetchKanbanCardModalDetalhes(
       cardTitulo,
     });
   }
-  const processo = ocultarTipoNegociacaoHerdadoDoProcesso(processoRaw, {
-    cardProcessoStepOneId,
-    redeProcessoId: rede?.processo_id,
-  });
+  const processo = await comValorCompraParcialDoGrupo(
+    supabase,
+    cardId,
+    ocultarTipoNegociacaoHerdadoDoProcesso(processoRaw, {
+      cardProcessoStepOneId,
+      redeProcessoId: rede?.processo_id,
+    }),
+  );
   const redeIdContrato = rede?.id ?? redeFranqueadoId;
   const empresas =
     empresasEarly ??

@@ -10,7 +10,7 @@ import { SearchableSelect } from '@/components/SearchableSelect';
 import { DadosNegocioBookSecao } from '@/components/livro-empreendimento/DadosNegocioBookSecao';
 import type { FunilLivroOpcao } from '@/app/apresentacoes/book-empreendimento/dados-negocio-actions';
 import { CAMPOS_EXIBICAO_CONDOMINIO } from '@/lib/condominio-campos-exibicao';
-import type { CondominioRow } from '@/lib/condominios';
+import { normalizarSiteCondominio, type CondominioRow } from '@/lib/condominios';
 import { atualizarCondominio } from '@/app/rede-franqueados/condominios-actions';
 import { FaixasLoteCondominioCampos } from '@/components/kanban-shared/FaixasLoteCondominioCampos';
 import {
@@ -297,41 +297,47 @@ export function BookDoEmpreendimentoGerador({
     if (id !== condominioId) setImagensCondominio(['', '']);
   }
 
+  function patchCadastroCondominio() {
+    const site = normalizarSiteCondominio(siteUrl);
+    return {
+      ...faixasLotePatchFromDraft(faixasLote),
+      site_url: site,
+    };
+  }
+
   async function salvarFaixasNoCadastro() {
     if (!condominioId || salvandoFaixas) return;
     setSalvandoFaixas(true);
     setErro(null);
     setAvisoFaixas(null);
-    const patch = faixasLotePatchFromDraft(faixasLote);
+    const patch = patchCadastroCondominio();
     const res = await atualizarCondominio(condominioId, patch);
     setSalvandoFaixas(false);
     if (!res.ok) {
       setErro(res.error);
       return;
     }
+    setSiteUrl(patch.site_url ?? '');
     setListaCondominios((atual) => atual.map((item) => (
-      item.id === condominioId
-        ? { ...item, ...patch, faixas_lote_manual: faixasLote.faixas_lote_manual }
-        : item
+      item.id === condominioId ? { ...item, ...patch } : item
     )));
-    setAvisoFaixas('Faixas salvas no cadastro do condomínio.');
+    setAvisoFaixas('Salvo no cadastro do condomínio.');
   }
 
   async function handleGerar(formato: 'pdf' | 'pptx') {
     if (!modeloSelecionado || !condominioId || gerando) return;
     setGerando(formato);
     setErro(null);
-    const faixasSalvas = await atualizarCondominio(condominioId, faixasLotePatchFromDraft(faixasLote));
+    const patchCadastro = patchCadastroCondominio();
+    const faixasSalvas = await atualizarCondominio(condominioId, patchCadastro);
     if (!faixasSalvas.ok) {
       setGerando(null);
       setErro(faixasSalvas.error);
       return;
     }
-    const patchFaixas = faixasLotePatchFromDraft(faixasLote);
+    setSiteUrl(patchCadastro.site_url ?? '');
     setListaCondominios((atual) => atual.map((item) => (
-      item.id === condominioId
-        ? { ...item, ...patchFaixas, faixas_lote_manual: faixasLote.faixas_lote_manual }
-        : item
+      item.id === condominioId ? { ...item, ...patchCadastro } : item
     )));
     try {
       const site = siteUrl.trim();

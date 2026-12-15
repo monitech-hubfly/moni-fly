@@ -299,9 +299,17 @@ export async function salvarDadosNegocioDoLivro(input: {
       procPatch[chave] = textoSync(payloadRec[chave]);
     }
 
-    const sync = await propagarCamposProcesso(admin, cardId, processoId, procPatch, {
+    let sync = await propagarCamposProcesso(admin, cardId, processoId, procPatch, {
       actorUserId: gate.userId,
     });
+    if (!sync.ok && procPatch.valor_compra_parcial !== undefined && colunaCenariosAusente({ message: sync.error })) {
+      delete procPatch.valor_compra_parcial;
+      sync = Object.keys(procPatch).length === 0
+        ? { ok: true }
+        : await propagarCamposProcesso(admin, cardId, processoId, procPatch, {
+            actorUserId: gate.userId,
+          });
+    }
     if (!sync.ok) return sync;
 
     const alteradoSet = new Set(alterados);

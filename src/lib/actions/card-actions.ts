@@ -2425,6 +2425,31 @@ export async function salvarDadosNegocioKanban(input: {
   const upd = await updateProcessoNegocioCampos(supabase, dedicado.processoId, payloadNegocio);
   if (!upd.ok) return upd;
 
+  const compraParcial = String(payloadNegocio.valor_compra_parcial ?? '').trim();
+  if (compraParcial) {
+    let adminSync: ReturnType<typeof createAdminClient>;
+    try {
+      adminSync = createAdminClient();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return { ok: false, error: msg };
+    }
+    const syncCompra = await propagarCamposProcesso(
+      adminSync,
+      cardId,
+      dedicado.processoId,
+      { valor_compra_parcial: compraParcial },
+      { actorUserId: user.id },
+    );
+    if (!syncCompra.ok) {
+      const msg = syncCompra.error.toLowerCase();
+      const colunaAusente =
+        msg.includes('valor_compra_parcial') &&
+        (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('42703'));
+      if (!colunaAusente) return syncCompra;
+    }
+  }
+
   const { checklistLinhasFromNegocioPayload } = await import('@/lib/kanban/negocio-checklist-sync');
   const linhasNegocio = checklistLinhasFromNegocioPayload(payloadNegocio);
   if (linhasNegocio.length > 0) {
