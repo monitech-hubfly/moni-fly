@@ -1379,10 +1379,14 @@ function estilos(): string {
     }
 
     .cover-footer-label {
+      position: relative;
+      top: -2.8mm;
       font-family: Inter, Arial, Helvetica, sans-serif;
       font-size: 12px;
+      line-height: 1;
       letter-spacing: 0.28em;
       text-transform: uppercase;
+      white-space: nowrap;
       color: rgba(255,255,255,0.60);
     }
 
