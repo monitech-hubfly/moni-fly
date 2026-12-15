@@ -65,6 +65,12 @@ function moedaLivro(value: unknown): string | null {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(n).replace(/\u00a0/g, ' ')
 }
 
+/** Custo do empreendimento no slide: Valor Compra Parcial + Custo da Obra. Campo vazio entra como zero. */
+function custoEmpreendimentoLivro(compra: unknown, obra: unknown): string {
+  const soma = (numeroLivro(compra) ?? 0) + (numeroLivro(obra) ?? 0)
+  return moedaLivro(soma) ?? 'R$ 0,00'
+}
+
 function metroLivro(value: unknown): string | null {
   const n = numeroLivro(value)
   if (n == null) return null
@@ -153,7 +159,7 @@ export async function POST(request: NextRequest) {
 
     // Receber parâmetros. O gerador atual envia `codigo`; o contrato novo é `casa_codigo`.
     const body = await request.json()
-    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, m2_casa, lote, quadra, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores, faixas_lote, faixas_lote_manual, cenarios_manual, cenarios_venda, cenarios_metro, cenarios_mes } = body as {
+    const { condominio_id, kanban_card_id, conteudo_site, imagens_lote, link_bca, valor_terreno, m2_terreno, m2_casa, lote, quadra, valor_compra_parcial, custo_obra, vgv_pretendido, formato, link_apresentacao_comite, link_mapa_competidores, recuo_frontal, recuo_fundos, recuo_lateral_direita, recuo_lateral_esquerda, topografia: topografiaNegocio, recuo_frontal_negocio, recuo_fundos_negocio, recuo_lateral_negocio, casa_suites, casa_banheiros, casa_vagas, casa_area, mercado_alta, mercado_media, mercado_baixa, mercado_preco_medio, mercado_valor_m2, pos_melhores, pos_similares, pos_superiores, manual_topografia, manual_recuo_frontal, manual_recuo_fundo, manual_recuo_lateral, manual_casa_suites, manual_casa_banheiros, manual_casa_vagas, manual_casa_area, manual_mercado_alta, manual_mercado_media, manual_mercado_baixa, manual_mercado_preco_medio, manual_mercado_valor_m2, manual_pos_melhores, manual_pos_similares, manual_pos_superiores, faixas_lote, faixas_lote_manual, cenarios_manual, cenarios_venda, cenarios_metro, cenarios_mes } = body as {
       casa_codigo?: string
       codigo?: string
       condominio_id?: string
@@ -166,6 +172,7 @@ export async function POST(request: NextRequest) {
       m2_casa?: string
       lote?: string
       quadra?: string
+      valor_compra_parcial?: string
       custo_obra?: string
       vgv_pretendido?: string
       formato?: string
@@ -442,7 +449,7 @@ export async function POST(request: NextRequest) {
         ? faixasLoteParaLivro(faixasLoteFromUnknown(faixas_lote))
         : faixasLote,
       faixasDigitadas: campoManualMarcado(faixas_lote_manual),
-      valorObra: moedaLivro(custo_obra),
+      valorObra: custoEmpreendimentoLivro(valor_compra_parcial, custo_obra),
       vgvTarget: moedaLivro(vgv_pretendido),
       posicionamento: completarPosicionamento(posicionamento, {
         melhores: pos_melhores,

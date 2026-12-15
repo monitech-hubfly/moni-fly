@@ -1035,7 +1035,7 @@ function renderViabilidade(ctx: BookContext): string {
           <p class="via-valor">${escapeHtml(terreno)}</p>
         </div>
         <div class="via-cell">
-          <p class="via-label">Valor de obra</p>
+          <p class="via-label">Custo do empreendimento</p>
           <p class="via-valor">${escapeHtml(obra)}</p>
         </div>
         <div class="via-cell">
@@ -1055,7 +1055,7 @@ function renderViabilidade(ctx: BookContext): string {
         </div>
         <div class="via-legenda">
           <span><i class="via-dot via-dot-terreno"></i>Terreno</span>
-          <span><i class="via-dot via-dot-obra"></i>Obra</span>
+          <span><i class="via-dot via-dot-obra"></i>Empreendimento</span>
           <span><i class="via-dot via-dot-resultado"></i>Resultado</span>
         </div>
         <p class="via-nota">Valores de referência sujeitos a alteração conforme projeto final e tabela vigente.</p>
