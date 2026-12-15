@@ -3,17 +3,14 @@
 import type { ReactNode } from 'react';
 import { CheckboxValorDigitado } from '@/components/kanban-shared/CheckboxValorDigitado';
 
-export const inputNegocioSidebarClass = 'min-h-11 w-full bg-white px-2 text-xs outline-none';
-
-export const inputNegocioSidebarStyle = {
-  borderRadius: 'var(--moni-radius-md)',
-  border: 'var(--moni-border-width) solid var(--moni-border-default)',
-  color: 'var(--moni-text-primary)',
-  fontFamily: 'var(--moni-font-sans)',
-} as const;
+/** Mesma altura de Tipo de negociação e Valor do Terreno na coluna do card. */
+export const inputNegocioSidebarClass =
+  'box-border h-[26px] w-full rounded-lg border border-stone-200 bg-white px-2 py-0 text-xs leading-4 text-stone-800 outline-none';
 
 export const moedaNegocioSidebarClass =
-  'mt-1 flex min-h-11 items-center bg-white px-2 rounded-[var(--moni-radius-md)] border-[length:var(--moni-border-width)] border-solid border-[var(--moni-border-default)]';
+  'mt-0.5 box-border flex h-[26px] items-center rounded-lg border border-stone-200 bg-white px-2 py-0';
+
+export const selectNegocioSidebarClass = '!box-border !h-[26px] !min-h-0 !py-0 !text-xs !leading-4';
 
 /** Agrupa campos da coluna estreita do card para o rótulo não colidir com o checkbox. */
 export function GrupoNegocioSidebar({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -73,7 +70,7 @@ export function CampoNegocioSidebar({ label, checked, onDigitado, empilhar = fal
           {checkbox}
         </div>
       )}
-      <div className="mt-1">{children}</div>
+      <div className="mt-0.5">{children}</div>
     </div>
   );
 }

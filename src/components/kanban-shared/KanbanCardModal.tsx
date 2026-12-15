@@ -198,8 +198,8 @@ import {
   CampoNegocioSidebar,
   GrupoNegocioSidebar,
   inputNegocioSidebarClass,
-  inputNegocioSidebarStyle,
   moedaNegocioSidebarClass,
+  selectNegocioSidebarClass,
 } from '@/components/kanban-shared/CampoNegocioSidebar';
 import { mesclarDraftLateral } from '@/lib/kanban/mesclar-draft-lateral';
 import {
@@ -5263,7 +5263,7 @@ export function KanbanCardModal({
             onChange={(e) => edit.onChange(e.target.value)}
             onBlur={(e) => edit.onBlur?.(e.target.value)}
             placeholder="https://…"
-            className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+            className={`mt-0.5 ${inputNegocioSidebarClass}`}
           />
         </label>
       );
@@ -8423,6 +8423,7 @@ export function KanbanCardModal({
                           onChange={(v) => editarNegocioDraft((d) => ({ ...d, tipo_aquisicao_terreno: v }))}
                           placeholder="Selecione"
                           className="mt-0.5"
+                          triggerClassName={selectNegocioSidebarClass}
                           options={opcoesTipoNegociacaoComValorAtual(negocioDraft.tipo_aquisicao_terreno)}
                         />
                       </label>
@@ -8431,6 +8432,7 @@ export function KanbanCardModal({
                         <KanbanCardModalMoedaField
                           value={negocioDraft.valor_terreno}
                           onChange={(valor_terreno) => editarNegocioDraft((d) => ({ ...d, valor_terreno }))}
+                          className={moedaNegocioSidebarClass}
                         />
                       </label>
                       {isTipoPermutaParcial(negocioDraft.tipo_aquisicao_terreno) ? (
@@ -8444,8 +8446,7 @@ export function KanbanCardModal({
                             max="100"
                             value={negocioDraft.pct_compra_parcial_terreno}
                             onChange={(e) => editarNegocioDraft((d) => ({ ...d, pct_compra_parcial_terreno: e.target.value }))}
-                            className={inputNegocioSidebarClass}
-                            style={inputNegocioSidebarStyle}
+                            className={`mt-0.5 ${inputNegocioSidebarClass}`}
                           />
                         </label>
                         <label className="block">
@@ -8468,7 +8469,7 @@ export function KanbanCardModal({
                           max="100"
                           value={negocioDraft.pct_vgv_terrenista}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, pct_vgv_terrenista: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className={`mt-0.5 ${inputNegocioSidebarClass}`}
                         />
                       </label>
                       ) : null}
@@ -8481,7 +8482,7 @@ export function KanbanCardModal({
                         min="0"
                         value={negocioDraft.m2_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, m2_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <CampoNegocioSidebar
@@ -8493,48 +8494,49 @@ export function KanbanCardModal({
                         value={negocioDraft.topografia}
                         onChange={(v) => editarNegocioDraft((d) => ({ ...d, topografia: topografiaValida(v) ?? '' }))}
                         placeholder="Selecione"
+                        triggerClassName={selectNegocioSidebarClass}
                         options={TOPOGRAFIAS_LOTE.map((nome) => ({ value: nome, label: nome }))}
                       />
                     </CampoNegocioSidebar>
                     <GrupoNegocioSidebar titulo="Recuos (m)">
                       <div className="grid grid-cols-3 gap-2">
                         <CampoNegocioSidebar label="Frente" empilhar checked={negocioDraft.recuo_frontal_manual} onDigitado={(recuo_frontal_manual) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_manual }))}>
-                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_frontal_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_m: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_frontal_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_m: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Fundo" empilhar checked={negocioDraft.recuo_fundo_manual} onDigitado={(recuo_fundo_manual) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_manual }))}>
-                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_fundo_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_m: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_fundo_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_m: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Laterais" empilhar checked={negocioDraft.recuo_lateral_manual} onDigitado={(recuo_lateral_manual) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_manual }))}>
-                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_lateral_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_m: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_lateral_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_m: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                       </div>
                     </GrupoNegocioSidebar>
                     <GrupoNegocioSidebar titulo="Casa">
                       <div className="grid grid-cols-2 gap-2">
                         <CampoNegocioSidebar label="Suítes" empilhar checked={negocioDraft.casa_suites_manual} onDigitado={(casa_suites_manual) => editarNegocioDraft((d) => ({ ...d, casa_suites_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.casa_suites} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_suites: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_suites} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_suites: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Banheiros" empilhar checked={negocioDraft.casa_banheiros_manual} onDigitado={(casa_banheiros_manual) => editarNegocioDraft((d) => ({ ...d, casa_banheiros_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.casa_banheiros} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_banheiros: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_banheiros} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_banheiros: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Vagas" empilhar checked={negocioDraft.casa_vagas_cobertas_manual} onDigitado={(casa_vagas_cobertas_manual) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.casa_vagas_cobertas} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_vagas_cobertas} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Área (m²)" empilhar checked={negocioDraft.casa_area_m2_manual} onDigitado={(casa_area_m2_manual) => editarNegocioDraft((d) => ({ ...d, casa_area_m2_manual }))}>
-                          <input type="number" step="0.01" min="0" value={negocioDraft.casa_area_m2} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_area_m2: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="0.01" min="0" value={negocioDraft.casa_area_m2} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_area_m2: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                       </div>
                     </GrupoNegocioSidebar>
                     <GrupoNegocioSidebar titulo="Mercado">
                       <div className="grid grid-cols-3 gap-2">
                         <CampoNegocioSidebar label="Alta" empilhar checked={negocioDraft.mercado_compat_alta_manual} onDigitado={(mercado_compat_alta_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_alta} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_alta} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Média" empilhar checked={negocioDraft.mercado_compat_media_manual} onDigitado={(mercado_compat_media_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_media} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_media} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Baixa" empilhar checked={negocioDraft.mercado_compat_baixa_manual} onDigitado={(mercado_compat_baixa_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_baixa} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_baixa} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                       </div>
                       <CampoNegocioSidebar label="Preço médio" checked={negocioDraft.mercado_preco_medio_manual} onDigitado={(mercado_preco_medio_manual) => editarNegocioDraft((d) => ({ ...d, mercado_preco_medio_manual }))}>
@@ -8547,13 +8549,13 @@ export function KanbanCardModal({
                     <GrupoNegocioSidebar titulo="Avaliações">
                       <div className="grid grid-cols-3 gap-2">
                         <CampoNegocioSidebar label="Melhores" empilhar checked={negocioDraft.pos_melhores_manual} onDigitado={(pos_melhores_manual) => editarNegocioDraft((d) => ({ ...d, pos_melhores_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.pos_melhores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_melhores: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_melhores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_melhores: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Similares" empilhar checked={negocioDraft.pos_similares_manual} onDigitado={(pos_similares_manual) => editarNegocioDraft((d) => ({ ...d, pos_similares_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.pos_similares} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_similares: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_similares} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_similares: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                         <CampoNegocioSidebar label="Superiores" empilhar checked={negocioDraft.pos_superiores_manual} onDigitado={(pos_superiores_manual) => editarNegocioDraft((d) => ({ ...d, pos_superiores_manual }))}>
-                          <input type="number" step="1" min="0" value={negocioDraft.pos_superiores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_superiores: e.target.value }))} className={inputNegocioSidebarClass} style={inputNegocioSidebarStyle} />
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_superiores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_superiores: e.target.value }))} className={inputNegocioSidebarClass} />
                         </CampoNegocioSidebar>
                       </div>
                     </GrupoNegocioSidebar>
@@ -8588,7 +8590,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_ass_opcao_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_ass_opcao_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <label className="block">
@@ -8597,6 +8599,7 @@ export function KanbanCardModal({
                         value={negocioDraft.produto_modelo_casa}
                         onChange={(v) => editarNegocioDraft((d) => ({ ...d, produto_modelo_casa: v ?? '' }))}
                         className="mt-0.5"
+                        triggerClassName={selectNegocioSidebarClass}
                         options={opcoesProdutoModeloCasaComValorAtual(negocioDraft.produto_modelo_casa)}
                       />
                     </label>
@@ -8616,7 +8619,7 @@ export function KanbanCardModal({
                         min="0"
                         value={negocioDraft.m2_casa}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, m2_casa: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <label className="block">
@@ -8624,6 +8627,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.custo_obra}
                         onChange={(custo_obra) => editarNegocioDraft((d) => ({ ...d, custo_obra }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     {renderNegocioLinkCampo(
@@ -8647,6 +8651,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.vgv_pretendido}
                         onChange={(vgv_pretendido) => editarNegocioDraft((d) => ({ ...d, vgv_pretendido }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     <label className="block">
@@ -8654,6 +8659,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.valor_recompra}
                         onChange={(valor_recompra) => editarNegocioDraft((d) => ({ ...d, valor_recompra }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     {renderNegocioLinkCampo(
@@ -8694,7 +8700,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_aprovacao_comite}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_aprovacao_comite: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <KanbanCardModalNegocioPrazoField
@@ -8724,7 +8730,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_ass_contrato_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_ass_contrato_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <KanbanCardModalNegociacaoLinhasField
