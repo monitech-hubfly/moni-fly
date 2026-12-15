@@ -6965,6 +6965,7 @@ export function KanbanCardModal({
                           setCreditoDraft(next);
                         }}
                         valorTerreno={negocioDraft.valor_terreno}
+                        valorCompraParcial={negocioDraft.valor_compra_parcial}
                         valorObra={negocioDraft.custo_obra}
                         tipoNegocio={negocioDraft.tipo_aquisicao_terreno}
                         bookEmpreendimento={negocioDraft.book_empreendimento}
@@ -8995,6 +8996,7 @@ export function KanbanCardModal({
                           setCreditoDraft(next);
                         }}
                 valorTerreno={negocioDraft.valor_terreno}
+                valorCompraParcial={negocioDraft.valor_compra_parcial}
                 valorObra={negocioDraft.custo_obra}
                 tipoNegocio={negocioDraft.tipo_aquisicao_terreno}
                 bookEmpreendimento={negocioDraft.book_empreendimento}

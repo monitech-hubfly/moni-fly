@@ -527,6 +527,7 @@ export function PipelineCardDrawerDadosSecoes({
             draft={creditoDraft}
             onChange={() => {}}
             valorTerreno={proc?.valor_terreno ?? ''}
+            valorCompraParcial={proc?.valor_compra_parcial ?? ''}
             valorObra={proc?.custo_obra ?? ''}
             tipoNegocio={proc?.tipo_aquisicao_terreno ?? ''}
             bookEmpreendimento={proc?.book_empreendimento ?? ''}
