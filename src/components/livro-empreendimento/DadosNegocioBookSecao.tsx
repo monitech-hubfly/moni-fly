@@ -35,7 +35,7 @@ import {
   type CenariosLivroForm,
 } from '@/lib/livro-empreendimento/cenarios-livro';
 import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
-import { type ColunaCampoManual } from '@/lib/livro-empreendimento/campo-manual';
+import { MANUAIS_PADRAO_BOOK, type ColunaCampoManual } from '@/lib/livro-empreendimento/campo-manual';
 import {
   chavesNegocioAlteradas,
   payloadNegocioDoDraftLivro,
@@ -370,6 +370,9 @@ export function DadosNegocioBookSecao({
     const proximo = dados?.processo
       ? negocioDraftFromProcesso(dados.processo, Array.isArray(dados.fases) ? dados.fases : [])
       : null;
+    if (proximo) {
+      for (const chave of MANUAIS_PADRAO_BOOK) proximo[chave] = true;
+    }
     setDraft(proximo);
     setBaseDraft(proximo);
     const cenariosCarregados = dados?.cenarios ?? cenariosLivroVazios();
