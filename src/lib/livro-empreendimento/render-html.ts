@@ -71,6 +71,10 @@ export interface BookContext {
   imagensLote?: string[]
   cenarios?: CenariosVenda | null
   valorTerreno?: string | null
+  /** Permuta Parcial: Valor Compra Parcial na ficha do lote e no slide do VGV. */
+  valorEmAberto?: string | null
+  /** Permuta Parcial: Valor Compra Parcial + Custo da Obra, no slide do VGV. */
+  valorTotalCredito?: string | null
   areaTerreno?: string | null
   lote?: string | null
   quadra?: string | null
@@ -610,6 +614,7 @@ function renderDetalheLote(ctx: BookContext): string {
   const fotos = ctx.imagensLote ?? []
   const areaLote = ctx.areaTerreno?.trim() || '0 m²'
   const valorLote = ctx.valorTerreno?.trim() || 'R$ 0'
+  const valorAberto = ctx.valorEmAberto?.trim() || ''
   const topografia = ctx.topografia?.trim() || ''
   const linhaRecuos = textoLinhaRecuos(ctx.recuos)
   const fotoHtml = (indice: number, legenda?: string) => {
@@ -627,6 +632,8 @@ function renderDetalheLote(ctx: BookContext): string {
       <p class="lt-medida-num">${escapeHtml(areaLote)}</p>
       <p class="lt-medida-lbl">Valor do lote</p>
       <p class="lt-medida-valor">${escapeHtml(valorLote)}</p>
+      ${valorAberto ? `<p class="lt-medida-lbl">Valor em aberto</p>
+      <p class="lt-medida-valor">${escapeHtml(valorAberto)}</p>` : ''}
       <div class="lt-itens">
         <div class="lt-item">${topo}<span>Topografia · ${escapeHtml(topografia)}</span></div>
         ${linhaRecuos ? `<div class="lt-item">${recuo}<span>${escapeHtml(linhaRecuos)}</span></div>` : ''}
@@ -1014,6 +1021,8 @@ function moedaTexto(valor: number): string {
 
 function renderViabilidade(ctx: BookContext): string {
   const terreno = ctx.valorTerreno?.trim() || 'R$ 0'
+  const aberto = ctx.valorEmAberto?.trim() || ''
+  const credito = ctx.valorTotalCredito?.trim() || ''
   const obra = ctx.valorObra?.trim() || 'R$ 0'
   const vgv = ctx.vgvTarget?.trim() || 'R$ 0'
   const terrenoNum = numeroMoeda(terreno)
@@ -1025,19 +1034,37 @@ function renderViabilidade(ctx: BookContext): string {
   const partesBarra = [terrenoNum, obraNum, potencial].map((parte) => Math.max(parte, 0))
   const somaBarra = partesBarra.reduce((acc, parte) => acc + parte, 0)
   const larguraBarra = partesBarra.map((parte) => (somaBarra > 0 ? `${(parte / somaBarra) * 100}%` : '0%'))
+  const celulaAberto = aberto
+    ? `<div class="via-cell">
+          <p class="via-label">Valor do terreno em aberto</p>
+          <p class="via-valor">${escapeHtml(aberto)}</p>
+          <p class="via-credito">necessário crédito</p>
+        </div>`
+    : ''
+  const celulaCredito = credito
+    ? `<div class="via-cell">
+          <p class="via-label">Valor total do crédito</p>
+          <p class="via-valor">${escapeHtml(credito)}</p>
+        </div>`
+    : ''
+  const colunas = 3 + (aberto ? 1 : 0) + (credito ? 1 : 0)
+  const classeBox = colunas >= 5 ? ' via-box-cinco' : colunas === 4 ? ' via-box-quatro' : ''
   return `<section class="page page-via">
     <div class="via">
       <p class="via-kicker">Viabilidade</p>
       <h2 class="via-titulo">Do terreno ao <em>VGV</em></h2>
-      <div class="via-box">
+      <div class="via-box${classeBox}">
         <div class="via-cell">
           <p class="via-label">Valor do terreno</p>
           <p class="via-valor">${escapeHtml(terreno)}</p>
         </div>
+        ${celulaAberto}
         <div class="via-cell">
-          <p class="via-label">Custo do empreendimento</p>
+          <p class="via-label">Valor de obra</p>
           <p class="via-valor">${escapeHtml(obra)}</p>
+          <p class="via-credito">necessário crédito</p>
         </div>
+        ${celulaCredito}
         <div class="via-cell">
           <p class="via-label">VGV target</p>
           <p class="via-valor via-valor-gold">${escapeHtml(vgv)}</p>
@@ -1055,7 +1082,7 @@ function renderViabilidade(ctx: BookContext): string {
         </div>
         <div class="via-legenda">
           <span><i class="via-dot via-dot-terreno"></i>Terreno</span>
-          <span><i class="via-dot via-dot-obra"></i>Empreendimento</span>
+          <span><i class="via-dot via-dot-obra"></i>Obra</span>
           <span><i class="via-dot via-dot-resultado"></i>Resultado</span>
         </div>
         <p class="via-nota">Valores de referência sujeitos a alteração conforme projeto final e tabela vigente.</p>
@@ -2663,6 +2690,20 @@ function estilos(): string {
       overflow: hidden;
     }
 
+    .via-box-quatro { grid-template-columns: repeat(4, 1fr); }
+
+    .via-box-quatro .via-cell { padding: 28px 20px 32px; }
+
+    .via-box-quatro .via-valor { font-size: 26px; }
+
+    .via-box-cinco { grid-template-columns: repeat(5, 1fr); }
+
+    .via-box-cinco .via-cell { padding: 24px 14px 28px; }
+
+    .via-box-cinco .via-label { font-size: 10px; letter-spacing: 0.08em; }
+
+    .via-box-cinco .via-valor { font-size: 20px; }
+
     .via-cell {
       display: flex;
       flex-direction: column;
@@ -2694,6 +2735,16 @@ function estilos(): string {
     }
 
     .via-valor-gold { color: var(--gold); }
+
+    .via-credito {
+      margin: 14px 0 0;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 14px;
+      font-style: italic;
+      font-weight: 500;
+      line-height: 1.2;
+      color: var(--gold);
+    }
 
     .via-base { margin-top: auto; }
 

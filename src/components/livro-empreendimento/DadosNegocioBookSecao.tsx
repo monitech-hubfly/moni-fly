@@ -299,6 +299,7 @@ export function DadosNegocioBookSecao({
   onLote,
   onQuadra,
   onCustoObra,
+  onTipoNegociacao,
   onValorCompraParcial,
   onVgv,
   onLinkComite,
@@ -320,6 +321,7 @@ export function DadosNegocioBookSecao({
   onLote?: (valor: string) => void;
   onQuadra?: (valor: string) => void;
   onCustoObra?: (valor: string) => void;
+  onTipoNegociacao?: (valor: string) => void;
   onValorCompraParcial?: (valor: string) => void;
   onVgv?: (valor: string) => void;
   onLinkComite?: (url: string) => void;
@@ -402,6 +404,7 @@ export function DadosNegocioBookSecao({
     onM2Terreno?.(draft.m2_terreno.trim());
     onM2Casa?.(draft.m2_casa.trim());
     onCustoObra?.(draft.custo_obra.trim());
+    onTipoNegociacao?.(draft.tipo_aquisicao_terreno.trim());
     onValorCompraParcial?.(draft.valor_compra_parcial.trim());
     onVgv?.(draft.vgv_pretendido.trim());
     onLinkComite?.(draft.link_apresentacao_comite.trim());
@@ -443,7 +446,7 @@ export function DadosNegocioBookSecao({
       superiores: draft.pos_superiores_manual,
     });
     onCenarios?.(cenarios);
-  }, [draft, dados, cards, cardId, cenarios, onLinkBca, onValorTerreno, onM2Terreno, onM2Casa, onLote, onQuadra, onCustoObra, onValorCompraParcial, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais, onCenarios]);
+  }, [draft, dados, cards, cardId, cenarios, onLinkBca, onValorTerreno, onM2Terreno, onM2Casa, onLote, onQuadra, onCustoObra, onTipoNegociacao, onValorCompraParcial, onVgv, onLinkComite, onLinkMapa, onTopografia, onRecuosNegocio, onFichaTecnica, onPosicionamento, onFontesManuais, onCenarios]);
 
   async function selecionarFunil(id: string) {
     pedidoCardRef.current += 1;

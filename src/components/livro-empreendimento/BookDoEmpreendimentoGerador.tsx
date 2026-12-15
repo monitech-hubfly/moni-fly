@@ -191,6 +191,7 @@ export function BookDoEmpreendimentoGerador({
   const [loteNegocio, setLoteNegocio] = useState('');
   const [quadraNegocio, setQuadraNegocio] = useState('');
   const [custoObra, setCustoObra] = useState('');
+  const [tipoNegociacao, setTipoNegociacao] = useState('');
   const [valorCompraParcial, setValorCompraParcial] = useState('');
   const [vgvPretendido, setVgvPretendido] = useState('');
   const [linkComite, setLinkComite] = useState('');
@@ -242,6 +243,9 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirCustoObra = useCallback((valor: string) => {
     setCustoObra(valor.trim());
+  }, []);
+  const definirTipoNegociacao = useCallback((valor: string) => {
+    setTipoNegociacao(valor.trim());
   }, []);
   const definirValorCompraParcial = useCallback((valor: string) => {
     setValorCompraParcial(valor.trim());
@@ -378,6 +382,7 @@ export function BookDoEmpreendimentoGerador({
           m2_casa: m2Casa || undefined,
           lote: loteNegocio || undefined,
           quadra: quadraNegocio || undefined,
+          tipo_aquisicao_terreno: tipoNegociacao || undefined,
           valor_compra_parcial: valorCompraParcial || undefined,
           custo_obra: custoObra || undefined,
           vgv_pretendido: vgvPretendido || undefined,
@@ -607,6 +612,7 @@ export function BookDoEmpreendimentoGerador({
           onLote={definirLote}
           onQuadra={definirQuadra}
           onCustoObra={definirCustoObra}
+          onTipoNegociacao={definirTipoNegociacao}
           onValorCompraParcial={definirValorCompraParcial}
           onVgv={definirVgv}
           onLinkComite={definirLinkComite}
