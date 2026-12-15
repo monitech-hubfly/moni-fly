@@ -144,6 +144,20 @@ function conteudoSite(value: unknown): CondominioLivro | null {
   }
 }
 
+function topicosDoSite(value: unknown): BookContext['topicosCondominio'] {
+  if (!value || typeof value !== 'object') return null
+  const lista = (value as { topicos?: unknown }).topicos
+  if (!Array.isArray(lista)) return null
+  const topicos = lista.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const titulo = textoCurto((item as { titulo?: unknown }).titulo, 72)
+    const resumo = textoCurto((item as { resumo?: unknown }).resumo, 180)
+    if (!titulo || !resumo) return []
+    return [{ titulo, resumo }]
+  }).slice(0, 3)
+  return topicos.length > 0 ? topicos : null
+}
+
 export const runtime = 'nodejs' // Puppeteer requer Node.js runtime — NÃO Edge
 export const maxDuration = 120
 
@@ -337,7 +351,7 @@ export async function POST(request: NextRequest) {
     let fichaCasa: BookContext['fichaCasa'] = null
     let topografia: BookContext['topografia'] = null
     let ocupacao: BookContext['ocupacao'] = null
-    let topicosCondominio: BookContext['topicosCondominio'] = null
+    let topicosCondominio: BookContext['topicosCondominio'] = topicosDoSite(conteudo_site)
     let faixasLote: BookContext['faixasLote'] = null
     let mercado: BookContext['mercado'] = null
     let avisoBca: string | undefined
@@ -383,7 +397,9 @@ export async function POST(request: NextRequest) {
         fichaCasa = leitura?.ficha ?? null
         topografia = leitura?.topografia ?? null
         ocupacao = leitura?.ocupacao ?? null
-        topicosCondominio = leitura?.topicos?.length ? leitura.topicos : null
+        if (!topicosCondominio?.length) {
+          topicosCondominio = leitura?.topicos?.length ? leitura.topicos : null
+        }
         faixasLote = leitura?.faixas?.length ? leitura.faixas : null
         if (!completarPosicionamento(posicionamento, { melhores: pos_melhores, similares: pos_similares, superiores: pos_superiores }, fontes)) {
           avisoComite = 'A apresentação do comitê está fechada e o posicionamento ficou zerado.'

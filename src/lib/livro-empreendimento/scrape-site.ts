@@ -6,6 +6,11 @@ export interface VantagemLocalizacao {
   texto: string
 }
 
+export interface TopicoEditorial {
+  titulo: string
+  resumo: string
+}
+
 export interface ScrapedData {
   fotoPrincipal?: string
   fotoSecundaria?: string
@@ -15,6 +20,7 @@ export interface ScrapedData {
   fraseSecundaria?: string
   subtitulo?: string
   vantagens: VantagemLocalizacao[]
+  topicos: TopicoEditorial[]
 }
 
 const FOTO_IGNORADA = /logo|icon|icone|favicon|sprite|vector|leaf|avatar|menu|placeholder|running-icon|\.svg(\?|$)/i
@@ -95,6 +101,96 @@ function fraseContraste(texto: string): string {
   const titulo = esquerda.charAt(0).toLocaleUpperCase('pt-BR') + esquerda.slice(1)
   const complemento = direita.charAt(0).toLocaleLowerCase('pt-BR') + direita.slice(1)
   return `${titulo}, ${complemento}`
+}
+
+const TEMAS_EDITORIAIS: { titulo: string; teste: RegExp }[] = [
+  { titulo: 'Conceito resort', teste: /conceito resort|inaugurad/i },
+  { titulo: 'Parque aquático', teste: /parque aqu[aá]tico/i },
+  { titulo: 'Gastronomia', teste: /gastronom|restaurante|adega|vinhos/i },
+  { titulo: 'Bem-estar', teste: /pilates|spa|massagem|sauna|relaxamento/i },
+  { titulo: 'Esporte', teste: /t[eê]nis|campo society|bicicross|quadra/i },
+  { titulo: 'As crianças', teste: /crian[cç]a|playground|brinqued/i },
+  { titulo: 'Convívio', teste: /recreador|conv[ií]vio|calend[aá]rio de eventos/i },
+  { titulo: 'Festas', teste: /sal[aã]o de festas|casamentos|anivers[aá]rios/i },
+  { titulo: 'A região', teste: /localizad|pr[oó]ximo [àa]/i },
+]
+
+function paragrafoEditorial(texto: string): boolean {
+  if (texto.length < 90 || texto.length > 900) return false
+  if (/[àa] venda|whatsapp|telefone|e-mail|mailto:|^fonte:/i.test(texto)) return false
+  if (/^metragem:|^[aá]rea total|^n[uú]mero total|^projeto |^data de entrega/i.test(texto)) return false
+  if (/nesse v[ií]deo/i.test(texto)) return false
+  if (/\bp[aá]gina inicial\b|\bcadastre seu im[oó]vel\b/i.test(texto)) return false
+  if (/^["“«]/.test(texto) && texto.length < 160) return false
+  return true
+}
+
+function cortarResumo(frase: string): string {
+  const base = frase.replace(/[.]+$/, '')
+  if (base.length <= 148) return base
+  const ate = base.slice(0, 148)
+  let fim = ate.lastIndexOf(', ')
+  if (fim < 70) fim = ate.lastIndexOf(' ')
+  let texto = base.slice(0, fim > 40 ? fim : 148).replace(/[,.\s]+$/, '')
+  texto = texto.replace(/\s+(?:e|a|o|as|os|de|da|do|das|dos|para|que|com|um|uma|na|no|em)$/i, '')
+  return texto.trim()
+}
+
+function resumirEditorial(texto: string): string {
+  const limpo = cleanText(texto).replace(/^[“"«]|[”"»]$/g, '')
+  const frases = limpo.split(/(?<=[.!])\s+/).map((frase) => frase.trim()).filter(Boolean)
+  const primeira = frases[0] ?? limpo
+  const frase = primeira.length < 80 && frases[1]
+    ? `${primeira.replace(/[.!]+$/, '')}. ${frases[1]}`
+    : primeira
+  return cortarResumo(frase)
+}
+
+function temaEditorial(texto: string, usados: Set<string>): string {
+  for (const tema of TEMAS_EDITORIAIS) {
+    if (usados.has(tema.titulo) || !tema.teste.test(texto)) continue
+    return tema.titulo
+  }
+  return ''
+}
+
+function paragrafosDoHtml(html: string): string[] {
+  const textos: string[] = []
+  const aberturas = /<p\b[^>]*>/gi
+  let abertura: RegExpExecArray | null
+  while ((abertura = aberturas.exec(html))) {
+    const inicio = abertura.index + abertura[0].length
+    const resto = html.slice(inicio)
+    const fecha = resto.search(/<\/p>/i)
+    if (fecha < 0) continue
+    const miolo = resto.slice(0, fecha)
+    const interno = miolo.search(/<p\b/i)
+    const pedaco = interno >= 0 ? miolo.slice(0, interno) : miolo
+    const texto = cleanText(pedaco.replace(/<[^>]+>/g, ' '))
+    if (texto) textos.push(texto)
+  }
+  return textos
+}
+
+/** Até três resumos dos parágrafos editoriais do site, na ordem em que aparecem. */
+export function topicosEditoriaisDoHtml(html: string): TopicoEditorial[] {
+  const paragrafos = paragrafosDoHtml(html).filter(paragrafoEditorial)
+  const topicos: TopicoEditorial[] = []
+  const usados = new Set<string>()
+  const vistos = new Set<string>()
+  for (const paragrafo of paragrafos) {
+    if (topicos.length >= 3) break
+    const chave = paragrafo.slice(0, 80)
+    if (vistos.has(chave)) continue
+    vistos.add(chave)
+    const titulo = temaEditorial(paragrafo, usados)
+    if (!titulo) continue
+    const resumo = resumirEditorial(paragrafo)
+    if (resumo.length < 40) continue
+    usados.add(titulo)
+    topicos.push({ titulo, resumo })
+  }
+  return topicos
 }
 
 function fraseRegiao(texto: string): string {
@@ -203,19 +299,20 @@ export async function scrapeSiteContent(siteUrl: string): Promise<ScrapedData> {
       const fotos = await fotosDoPainelGoogle(url)
       return {
         vantagens: [],
+        topicos: [],
         fotoPrincipal: fotos[0],
         fotoSecundaria: fotos[1],
         fotos,
       }
     } catch (err) {
       if (err instanceof LeituraGoogleBloqueada) {
-        return { vantagens: [], aviso: err.message }
+        return { vantagens: [], topicos: [], aviso: err.message }
       }
       throw err
     }
   }
 
-  const result: ScrapedData = { vantagens: [] }
+  const result: ScrapedData = { vantagens: [], topicos: [] }
 
   const res = await fetch(url, {
     headers: {
@@ -275,6 +372,7 @@ export async function scrapeSiteContent(siteUrl: string): Promise<ScrapedData> {
   if (subtitulo) result.subtitulo = subtitulo
 
   result.vantagens = vantagensDaLocalizacao(textoLocal || corpo)
+  result.topicos = topicosEditoriaisDoHtml(html)
 
   if (result.vantagens.length === 0) {
     const liMatches = [...html.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)]
