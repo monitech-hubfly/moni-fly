@@ -523,7 +523,7 @@ export async function criarCardFilho(
     } = await import('@/lib/kanban/responsavel-fase-checklist');
     if (kanbanDestinoId === KANBAN_IDS.JURIDICO) {
       await aplicarResponsaveisPadraoTodasFasesJuridico(db, filhoId, criadoPor);
-    } else {
+    } else if (kanbanDestinoId !== KANBAN_IDS.HDM_MODELO_VIRTUAL) {
       await aplicarResponsavelFasePadraoAoCard(db, filhoId, faseId, kanbanDestinoId, criadoPor);
       await aplicarResponsavelDaFasePadraoSeVazio(db, filhoId, faseId, criadoPor);
     }
@@ -634,7 +634,7 @@ export async function criarCardFilho(
   try {
     if (kanbanDestinoId === KANBAN_IDS.JURIDICO) {
       await aplicarResponsaveisPadraoTodasFasesJuridico(db, cardFilhoId, criadoPor);
-    } else {
+    } else if (kanbanDestinoId !== KANBAN_IDS.HDM_MODELO_VIRTUAL) {
       await aplicarResponsavelFasePadraoAoCard(db, cardFilhoId, faseId, kanbanDestinoId, criadoPor);
       await aplicarResponsavelDaFasePadraoSeVazio(db, cardFilhoId, faseId, criadoPor);
     }

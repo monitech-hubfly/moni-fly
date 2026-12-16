@@ -121,6 +121,7 @@ BEGIN
       v_upd;
   END IF;
 
+  -- Preserva o item oculto responsavel_fase (migration 696) e as respostas já escolhidas.
   DELETE FROM public.kanban_fase_checklist_respostas
   WHERE item_id IN (
     SELECT i.id
@@ -128,13 +129,15 @@ BEGIN
     JOIN public.kanban_fases f ON f.id = i.fase_id
     WHERE f.kanban_id = v_kanban
       AND f.slug = ANY (v_slugs)
+      AND i.campo_slug IS DISTINCT FROM 'responsavel_fase'
   );
 
   DELETE FROM public.kanban_fase_checklist_itens i
   USING public.kanban_fases f
   WHERE i.fase_id = f.id
     AND f.kanban_id = v_kanban
-    AND f.slug = ANY (v_slugs);
+    AND f.slug = ANY (v_slugs)
+    AND i.campo_slug IS DISTINCT FROM 'responsavel_fase';
 
   INSERT INTO public.kanban_fase_checklist_itens (
     fase_id, ordem, label, tipo, obrigatorio, visivel_candidato
@@ -239,7 +242,9 @@ BEGIN
     JOIN public.kanban_fases f
       ON f.kanban_id = v_kanban
      AND f.slug = esperado.slug
-    LEFT JOIN public.kanban_fase_checklist_itens i ON i.fase_id = f.id
+    LEFT JOIN public.kanban_fase_checklist_itens i
+      ON i.fase_id = f.id
+     AND i.campo_slug IS DISTINCT FROM 'responsavel_fase'
     GROUP BY esperado.slug, esperado.n
     HAVING COUNT(i.id)::int <> esperado.n
   ) THEN

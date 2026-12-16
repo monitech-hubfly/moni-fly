@@ -1,13 +1,18 @@
 import { adicionarDiasUteis, calcularDiasUteis, calcularStatusSLA } from '@/lib/dias-uteis';
+import { KANBAN_IDS } from '@/lib/constants/kanban-ids';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const TIPO_SLA_VENCIDO = 'sla_vencido';
 const JANELA_DEDUPE_HORAS = 24;
 
+const UUID_RESPONSAVEL =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 type CardSlaRow = {
   id: string;
   titulo: string | null;
   franqueado_id: string | null;
+  kanban_id: string | null;
   entered_fase_at: string | null;
   created_at: string;
   fase_id: string;
@@ -73,8 +78,70 @@ async function carregarSlaNotificadosRecentes(
 }
 
 /**
- * Notifica responsáveis (franqueado do card) quando o SLA da fase atual está vencido.
+ * No Funil Modelo Virtual, o aviso vai para quem está no item responsavel_fase
+ * da fase atual. Sem escolha, cai no criador do card (franqueado_id).
+ */
+async function responsaveisFaseModeloVirtual(
+  db: ReturnType<typeof createAdminClient>,
+  pares: { cardId: string; faseId: string }[],
+): Promise<Map<string, string>> {
+  const porCard = new Map<string, string>();
+  const faseIds = [...new Set(pares.map((p) => p.faseId).filter(Boolean))];
+  const cardIds = [...new Set(pares.map((p) => p.cardId).filter(Boolean))];
+  if (faseIds.length === 0 || cardIds.length === 0) return porCard;
+
+  const { data: itens, error: errItens } = await db
+    .from('kanban_fase_checklist_itens')
+    .select('id, fase_id')
+    .in('fase_id', faseIds)
+    .eq('campo_slug', 'responsavel_fase');
+  if (errItens) {
+    console.error('[sla-alertas] itens responsavel_fase:', errItens.message);
+    return porCard;
+  }
+
+  const itemPorFase = new Map<string, string>();
+  for (const item of itens ?? []) {
+    const faseId = String((item as { fase_id?: string }).fase_id ?? '').trim();
+    const itemId = String((item as { id?: string }).id ?? '').trim();
+    if (faseId && itemId) itemPorFase.set(faseId, itemId);
+  }
+  const itemIds = [...itemPorFase.values()];
+  if (itemIds.length === 0) return porCard;
+
+  const { data: respostas, error: errResp } = await db
+    .from('kanban_fase_checklist_respostas')
+    .select('card_id, item_id, valor')
+    .in('card_id', cardIds)
+    .in('item_id', itemIds);
+  if (errResp) {
+    console.error('[sla-alertas] respostas responsavel_fase:', errResp.message);
+    return porCard;
+  }
+
+  const valorPorPar = new Map<string, string>();
+  for (const row of respostas ?? []) {
+    const cardId = String((row as { card_id?: string }).card_id ?? '').trim();
+    const itemId = String((row as { item_id?: string }).item_id ?? '').trim();
+    const valor = String((row as { valor?: string | null }).valor ?? '').trim();
+    if (cardId && itemId) valorPorPar.set(`${cardId}|${itemId}`, valor);
+  }
+
+  for (const par of pares) {
+    const itemId = itemPorFase.get(par.faseId);
+    if (!itemId) continue;
+    const valor = valorPorPar.get(`${par.cardId}|${itemId}`) ?? '';
+    if (UUID_RESPONSAVEL.test(valor)) porCard.set(par.cardId, valor);
+  }
+  return porCard;
+}
+
+/**
+ * Notifica quando o SLA da fase atual está vencido.
+ * Nos demais funis o destinatário é o franqueado_id do card.
+ * No Funil Modelo Virtual, é o responsável da fase atual, se houver.
  * Deduplica por card + usuário + tipo nas últimas 24h.
+ * Grava em sirene_notificacoes (não envia e-mail).
  */
 export async function notificarCardsComSlaVencido(): Promise<void> {
   let db: ReturnType<typeof createAdminClient>;
@@ -88,7 +155,7 @@ export async function notificarCardsComSlaVencido(): Promise<void> {
   const { data: cards, error } = await db
     .from('kanban_cards')
     .select(
-      'id, titulo, franqueado_id, entered_fase_at, created_at, fase_id, kanban_fases ( nome, sla_dias )',
+      'id, titulo, franqueado_id, kanban_id, entered_fase_at, created_at, fase_id, kanban_fases ( nome, sla_dias )',
     )
     .eq('status', 'ativo')
     .eq('arquivado', false)
@@ -99,7 +166,7 @@ export async function notificarCardsComSlaVencido(): Promise<void> {
     return;
   }
 
-  const pendentes: Array<{ row: CardSlaRow; faseNome: string; diasAtraso: number; responsavelId: string }> = [];
+  const atrasados: Array<{ row: CardSlaRow; faseNome: string; diasAtraso: number }> = [];
   for (const raw of cards ?? []) {
     const row = raw as CardSlaRow;
     const faseNode = Array.isArray(row.kanban_fases) ? row.kanban_fases[0] : row.kanban_fases;
@@ -113,15 +180,26 @@ export async function notificarCardsComSlaVencido(): Promise<void> {
     const sla = calcularStatusSLA(enteredAt, slaDias);
     if (sla.status !== 'atrasado') continue;
 
-    const responsavelId = String(row.franqueado_id ?? '').trim();
-    if (!responsavelId) continue;
-
-    pendentes.push({
+    atrasados.push({
       row,
       faseNome: String(faseNode?.nome ?? 'fase atual').trim(),
       diasAtraso: diasUteisAtraso(enteredAt, slaDias),
-      responsavelId,
     });
+  }
+
+  const paresModeloVirtual = atrasados
+    .filter((item) => String(item.row.kanban_id ?? '').trim() === KANBAN_IDS.HDM_MODELO_VIRTUAL)
+    .map((item) => ({ cardId: String(item.row.id), faseId: String(item.row.fase_id ?? '') }));
+  const responsavelPorCardMv = await responsaveisFaseModeloVirtual(db, paresModeloVirtual);
+
+  const pendentes: Array<{ row: CardSlaRow; faseNome: string; diasAtraso: number; responsavelId: string }> = [];
+  for (const item of atrasados) {
+    const criadorId = String(item.row.franqueado_id ?? '').trim();
+    const ehModeloVirtual = String(item.row.kanban_id ?? '').trim() === KANBAN_IDS.HDM_MODELO_VIRTUAL;
+    const responsavelFase = ehModeloVirtual ? (responsavelPorCardMv.get(String(item.row.id)) ?? '') : '';
+    const responsavelId = responsavelFase || criadorId;
+    if (!responsavelId) continue;
+    pendentes.push({ ...item, responsavelId });
   }
 
   const jaNotificados = await carregarSlaNotificadosRecentes(

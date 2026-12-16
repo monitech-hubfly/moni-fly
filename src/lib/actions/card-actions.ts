@@ -21,6 +21,8 @@ import type { OperacoesConfirmacaoFaseTipo } from '@/lib/kanban/operacoes-confir
 import type { LoteadoresConfirmacaoFaseTipo } from '@/lib/kanban/loteadores-confirmacao-fase';
 import { carregarPermissoesMap } from '@/lib/permissoes-load';
 import { FASE_IDS, FASE_SLUGS, KANBAN_IDS } from '@/lib/constants/kanban-ids';
+import { IMOB_PRODUTOS_MODELO } from '@/lib/kanban/imob-simulacoes-card';
+import { AVISO_MODELO_VIRTUAL_CARD_ATIVO } from '@/lib/kanban/modelo-virtual-novo-card';
 import { montarTituloCardLoteadores, isKanbanFunilLoteadoresRef } from '@/lib/kanban/loteadores-card-titulo';
 import { isHipotesesFaseSlug } from '@/lib/kanban/stepone-fase-slugs';
 import { calcularDataEnvioCreditoObra } from '@/lib/pre-obra/credito-obra-envio-data';
@@ -1978,6 +1980,75 @@ export async function criarCard(input: CriarCardKanbanInput): Promise<ActionResu
   revalidatePath(bp);
   revalidatePath('/');
   return { ok: true };
+}
+
+export type CriarCardModeloVirtualResult =
+  | { ok: true; aviso: string | null }
+  | { ok: false; error: string };
+
+/** Card manual do Funil Modelo Virtual: título = modelo oficial, fase sempre Modelagem Casa. */
+export async function criarCardModeloVirtual(input: {
+  modelo: string;
+  basePath?: string;
+}): Promise<CriarCardModeloVirtualResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'Faça login para criar um card.' };
+
+  const staff = await perfilEhAdminOuTeam(supabase, user.id);
+  if (!staff) return { ok: false, error: 'Apenas admin ou team podem criar card neste funil.' };
+
+  const modelo = String(input.modelo ?? '').trim();
+  if (!(IMOB_PRODUTOS_MODELO as readonly string[]).includes(modelo)) {
+    return { ok: false, error: 'Escolha um modelo da lista.' };
+  }
+
+  const kanbanId = KANBAN_IDS.HDM_MODELO_VIRTUAL;
+  const { data: fase, error: faseErr } = await supabase
+    .from('kanban_fases')
+    .select('id')
+    .eq('kanban_id', kanbanId)
+    .eq('slug', FASE_SLUGS.MV_MODELAGEM_CASA)
+    .eq('ativo', true)
+    .maybeSingle();
+  if (faseErr) return { ok: false, error: faseErr.message };
+  const faseId = String((fase as { id?: string } | null)?.id ?? '').trim();
+  if (!faseId) return { ok: false, error: 'Fase Modelagem Casa não encontrada.' };
+
+  const { data: duplicados, error: dupErr } = await supabase
+    .from('kanban_cards')
+    .select('id')
+    .eq('kanban_id', kanbanId)
+    .eq('titulo', modelo)
+    .eq('status', 'ativo')
+    .not('arquivado', 'eq', true)
+    .not('concluido', 'eq', true)
+    .limit(1);
+  if (dupErr) return { ok: false, error: dupErr.message };
+  const aviso = (duplicados ?? []).length > 0 ? AVISO_MODELO_VIRTUAL_CARD_ATIVO : null;
+
+  const { data: card, error: cardErr } = await supabase
+    .from('kanban_cards')
+    .insert({
+      kanban_id: kanbanId,
+      fase_id: faseId,
+      titulo: modelo,
+      franqueado_id: user.id,
+      status: 'ativo',
+    })
+    .select('id')
+    .single();
+
+  if (cardErr || !card?.id) {
+    return { ok: false, error: cardErr?.message ?? 'Erro ao criar card.' };
+  }
+
+  const bp = (input.basePath ?? '').trim() || '/funil-modelo-virtual';
+  revalidatePath(bp);
+  revalidatePath('/');
+  return { ok: true, aviso };
 }
 
 export type CriarCardFunilStepOneInput = {

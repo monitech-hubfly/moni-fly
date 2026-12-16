@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { MONI_TODOS_EMAILS } from '@/lib/times-responsaveis';
 
 type ProfileOpcaoRow = { id: string; full_name: string | null; email?: string | null };
-type OpcaoUsuario = { id: string; nome: string };
+type OpcaoUsuario = { id: string; nome: string; email?: string | null };
 
 type Props = {
   label: string;
@@ -17,6 +17,11 @@ type Props = {
   onChange: (userId: string) => void;
   /** Quando informado, mescla com a lista buscada no cliente. */
   opcoes?: OpcaoUsuario[];
+  /**
+   * Quando informado, a lista fica só com estes e-mails (catálogo do time).
+   * Não busca os demais profiles. Vazio ainda é uma opção.
+   */
+  emailsPermitidos?: readonly string[] | null;
   /** Tamanho compacto (11px) por padrão — usado em todos os kanbans/funis. */
   size?: 'xs' | 'compact' | 'sm';
   placeholder?: string;
@@ -57,6 +62,7 @@ export function UsuarioChecklistSelect({
   salvando,
   onChange,
   opcoes: opcoesProp,
+  emailsPermitidos = null,
   size = 'compact',
   placeholder = 'Selecione…',
   selectedLabelOverride,
@@ -64,6 +70,7 @@ export function UsuarioChecklistSelect({
 }: Props) {
   const [opcoes, setOpcoes] = useState<OpcaoUsuario[]>(opcoesProp ?? []);
   const [loading, setLoading] = useState(!opcoesProp?.length);
+  const [rotuloValorFora, setRotuloValorFora] = useState('');
 
   useEffect(() => {
     let cancelado = false;
@@ -72,7 +79,24 @@ export function UsuarioChecklistSelect({
       const supabase = createClient();
       const listas: OpcaoUsuario[][] = [];
 
-      if (opcoesProp?.length) {
+      const emailsFiltro = (emailsPermitidos ?? [])
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean);
+
+      if (emailsPermitidos) {
+        const permitidos = new Set(emailsFiltro);
+        const daProp = (opcoesProp ?? []).filter((opcao) =>
+          permitidos.has(String(opcao.email ?? '').trim().toLowerCase()),
+        );
+        listas.push(daProp);
+        if (emailsFiltro.length > 0) {
+          const { data: porEmail } = await supabase
+            .from('profiles')
+            .select('id, full_name, email')
+            .in('email', emailsFiltro);
+          listas.push(((porEmail ?? []) as ProfileOpcaoRow[]).map(profileToOpcao));
+        }
+      } else if (opcoesProp?.length) {
         listas.push(opcoesProp);
       } else {
         const [bulkRes, moniRes] = await Promise.all([
@@ -94,6 +118,7 @@ export function UsuarioChecklistSelect({
 
       let merged = mergeOpcoesUsuarios(...listas);
       const valor = String(value ?? '').trim();
+      let rotuloFora = '';
       if (valor && !merged.some((o) => idsEquivalentes(o.id, valor))) {
         const { data: sel } = await supabase
           .from('profiles')
@@ -101,19 +126,27 @@ export function UsuarioChecklistSelect({
           .eq('id', valor)
           .maybeSingle();
         if (sel) {
-          merged = mergeOpcoesUsuarios(merged, [profileToOpcao(sel as ProfileOpcaoRow)]);
+          const row = sel as ProfileOpcaoRow;
+          const emailSel = String(row.email ?? '').trim().toLowerCase();
+          const dentroDoFiltro = !emailsPermitidos || emailsFiltro.includes(emailSel);
+          if (dentroDoFiltro) {
+            merged = mergeOpcoesUsuarios(merged, [profileToOpcao(row)]);
+          } else {
+            rotuloFora = profileToOpcao(row).nome;
+          }
         }
       }
 
       if (!cancelado) {
         setOpcoes(merged);
+        setRotuloValorFora(rotuloFora);
         setLoading(false);
       }
     })();
     return () => {
       cancelado = true;
     };
-  }, [opcoesProp, value]);
+  }, [opcoesProp, emailsPermitidos, value]);
 
   const selectOptions = useMemo(
     () => opcoes.map((o) => ({ value: o.id, label: o.nome })),
@@ -151,7 +184,7 @@ export function UsuarioChecklistSelect({
           emptyOption={{ value: '', label: placeholder }}
           listMaxHeightClassName="max-h-48"
           triggerClassName="border-[var(--moni-border-default)] text-[var(--moni-text-primary)]"
-          selectedLabelOverride={labelSelecionado || selectedLabelOverride}
+          selectedLabelOverride={labelSelecionado || rotuloValorFora || selectedLabelOverride}
           menuPortal={menuPortal}
           aria-label={label || 'Selecionar usuário'}
         />

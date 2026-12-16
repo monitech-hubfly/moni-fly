@@ -95,7 +95,6 @@ export const EMAIL_RESPONSAVEL_PADRAO_POR_KANBAN: Partial<Record<string, string>
   [KANBAN_IDS.IMOB]: 'vinicius.melo@moni.casa',
   [KANBAN_IDS.CONTRATACOES]: 'renata.silva@moni.casa',
   [KANBAN_IDS.HDM_PRODUTO]: 'elisabete.nucci@moni.casa',
-  [KANBAN_IDS.HDM_MODELO_VIRTUAL]: 'bruna.scarpeli@moni.casa',
   [KANBAN_IDS.HDM_HOMOLOGACOES]: 'karoline.galdino@moni.casa',
   [KANBAN_IDS.PROJETOS_LEGAIS]: 'larissa.lima@moni.casa',
   [KANBAN_IDS.MARKETING_GRAVACAO]: 'rafael.abreu@moni.casa',
@@ -848,6 +847,8 @@ export async function aplicarResponsavelDaFasePadraoSeVazio(
   if (!faseRow) return null;
 
   const slug = String((faseRow as { slug?: string | null }).slug ?? '').trim();
+  const kanbanIdFase = String((faseRow as { kanban_id?: string | null }).kanban_id ?? '').trim();
+  if (kanbanIdFase === KANBAN_IDS.HDM_MODELO_VIRTUAL) return null;
   const tipo = tipoResponsavelDaFasePorSlug(slug);
   if (!tipo) return null;
 
@@ -1147,6 +1148,7 @@ export async function aplicarResponsavelFasePadraoAoCard(
   const fid = faseId.trim();
   const kid = String(kanbanId ?? '').trim();
   if (!cid || !fid || !kid) return;
+  if (kid === KANBAN_IDS.HDM_MODELO_VIRTUAL) return;
 
   const itemId = await buscarItemIdResponsavelFaseEdicao(supabase, fid);
   if (!itemId) return;
@@ -1223,6 +1225,7 @@ export async function propagarResponsavelFaseAoEntrarFase(
   const faseTyped = faseRow as { kanban_id?: string | null; slug?: string | null } | null;
   const kanbanId = String(faseTyped?.kanban_id ?? '').trim();
   const faseSlug = String(faseTyped?.slug ?? '').trim();
+  if (kanbanId === KANBAN_IDS.HDM_MODELO_VIRTUAL) return;
   const stepOne = isKanbanFunilStepOneId(kanbanId);
 
   const { data: respAtual } = await supabase
