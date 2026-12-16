@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { listarAreas } from '@/utils/areasOrder';
 import { proximoMes, getMonthLabel, getMonthOptions } from '@/hooks/useFechamentoBoneDay';
-import { MES_INICIO_REGRA_METAS } from '@/lib/carometro/fechamento-scores';
+import { MES_INICIO_REGRA_METAS, METAS_FORA_DO_BONE_DAY } from '@/lib/carometro/fechamento-scores';
 import type { ScoresFechamentoArea } from '@/lib/carometro/fechamento-scores';
 
 export { proximoMes, getMonthLabel, getMonthOptions };
@@ -18,6 +18,8 @@ export type MetaSimples = {
   is_chave: boolean;
   tipo: string | null;
   meta_unidade: string | null;
+  /** Meta Mãe sem responsável: listada como não entregue, mesmo se marcada como concluída. */
+  semResponsavel?: boolean;
 };
 
 export type BlockerSimples = {
@@ -94,8 +96,8 @@ export function alertasDaArea(s: ScoresFechamentoArea | undefined): string[] {
   if (s.metasSemResponsavel > 0) {
     alertas.push(
       s.metasSemResponsavel === 1
-        ? '1 meta sem responsável (fora da nota)'
-        : `${s.metasSemResponsavel} metas sem responsável (fora da nota)`,
+        ? '1 meta sem responsável (não entregue)'
+        : `${s.metasSemResponsavel} metas sem responsável (não entregues)`,
     );
   }
   if (s.semMembros) alertas.push('Área sem pessoas cadastradas');
@@ -209,7 +211,13 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
       const scoresPorArea = scoresJson.areas;
 
       // 3. Indexar por area_id
-      const metasAll = (objRes.data ?? []) as MetaRow[];
+      // Metas que não entram em nenhum relatório do Boné Day ficam fora das listas
+      const metasAll = ((objRes.data ?? []) as MetaRow[]).filter(o => !METAS_FORA_DO_BONE_DAY.has(o.id));
+      // Meta sem responsável é listada como não entregue, mesmo se marcada como concluída
+      const semResponsavel = new Set<string>();
+      for (const s of Object.values(scoresPorArea)) {
+        for (const id of s.metasSemResponsavelIds ?? []) semResponsavel.add(id);
+      }
       const metasConcPorArea = new Map<string, MetaSimples[]>();
       const metasAbertoPorArea = new Map<string, MetaSimples[]>();
       for (const o of metasAll) {
@@ -219,8 +227,9 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
           is_chave: Boolean(o.is_chave),
           tipo: o.tipo,
           meta_unidade: o.meta_unidade,
+          semResponsavel: semResponsavel.has(o.id),
         };
-        if (o.status === 'concluido') {
+        if (o.status === 'concluido' && !meta.semResponsavel) {
           if (!metasConcPorArea.has(o.area_id)) metasConcPorArea.set(o.area_id, []);
           metasConcPorArea.get(o.area_id)!.push(meta);
         } else if (o.status !== 'arquivado') {

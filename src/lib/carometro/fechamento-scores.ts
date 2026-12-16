@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isoWeek } from '@/utils/periodos';
-import { scoreIndicadorMetaMae } from '@/lib/carometro/scoring-utils';
+import { avaliarMetaMae, resultadoCicloPorSemanas, umaNotaPorDia } from '@/lib/carometro/scoring-utils';
 
 /**
  * Cálculo único de IND / ENG / SIR do Fechamento Boné Day, por área.
@@ -8,17 +8,30 @@ import { scoreIndicadorMetaMae } from '@/lib/carometro/scoring-utils';
  *
  * Regra vigente (mês >= 2026-11):
  * - Pessoas da área = vínculos ativos em area_pessoas.
- * - ENG e SIR: média das "fotos" semanais (última foto de cada semana) das pessoas da área.
- *   São notas da pessoa: vale a foto dela mesmo que gravada em outra área.
- * - IND: estado final das Metas Mães do mês (média por pessoa → média da área).
+ * - ENG e SIR: média do "Resultado (Boné Day)" de cada pessoa da área — a mesma conta
+ *   do Meu Carômetro: a semana vale a média dos dias de segunda a sexta e o mês vale
+ *   a média das semanas. São notas da pessoa: vale a foto dela mesmo que gravada em outra área.
+ * - IND: Metas Mães do mês como se o Boné Day fechasse agora (média por pessoa → média da área).
+ *   Concluída → nota por atraso (100/75/50/20); aberta → 0%.
+ *   Prazo = o que o responsável combinou ao assumir, limitado ao dia do Boné Day.
  *   Pessoa da área sem nenhuma Meta Mãe no mês (em área alguma) entra como 0%.
- *   Meta Mãe sem responsável fica fora da média e vira alerta.
+ *   Meta Mãe sem responsável fica fora da média, vira alerta e é listada como não entregue.
  *
  * Meses anteriores (< 2026-11): cálculo original, pelas fotos gravadas na área
  * (IND = média semanal de indicadores.media).
  */
 
 export const MES_INICIO_REGRA_METAS = '2026-11';
+
+/**
+ * Metas Mães que não entram em nenhum relatório do Boné Day (nota e listas).
+ * Continuam normalmente no TO DO & Planning / Meu Carômetro de quem as assumiu.
+ */
+export const METAS_FORA_DO_BONE_DAY: ReadonlySet<string> = new Set([
+  // GP Fixers — "Contratação engenheiro de Fundações" (substituição): nov e dez/2026
+  '8e82b33b-014d-4527-a6dc-fc612dd43809',
+  'dda92f71-8989-48c2-b286-fda15d0aeb8d',
+]);
 
 /** Meses com dados incompletos no início: IND considera só a partir desta semana ISO. */
 const INDICADORES_SEMANA_MIN: Record<string, number> = { '2026-08': 34 };
@@ -29,6 +42,8 @@ export type ScoresFechamentoArea = {
   sirene: number | null;
   /** Metas Mães do mês sem responsável (fora da média do IND). */
   metasSemResponsavel: number;
+  /** Ids dessas metas — as telas as listam como não entregues. */
+  metasSemResponsavelIds: string[];
   /** Área sem nenhuma pessoa ativa cadastrada (ENG e SIR sem dados). */
   semMembros: boolean;
   /** Observação sobre o cálculo, quando houver. */
@@ -59,6 +74,8 @@ type RespRow = {
   profile_id: string;
   concluido: boolean | null;
   concluido_em: string | null;
+  /** Prazo combinado pelo responsável ao assumir a meta. */
+  data_fim: string | null;
 };
 
 type MembroRow = { area_id: string; profile_id: string };
@@ -116,7 +133,7 @@ async function carregarResponsaveis(db: SupabaseClient, metaIds: string[]): Prom
   for (let i = 0; i < metaIds.length; i += LOTE) {
     const { data, error } = await db
       .from('objetivo_responsaveis')
-      .select('objetivo_id, profile_id, concluido, concluido_em')
+      .select('objetivo_id, profile_id, concluido, concluido_em, data_fim')
       .in('objetivo_id', metaIds.slice(i, i + LOTE));
     if (error) throw new Error(`objetivo_responsaveis: ${error.message}`);
     todos.push(...((data ?? []) as RespRow[]));
@@ -124,7 +141,7 @@ async function carregarResponsaveis(db: SupabaseClient, metaIds: string[]): Prom
   return todos;
 }
 
-/** Uma foto por pessoa por semana (a mais recente da semana). */
+/** Uma foto por pessoa por semana (a mais recente da semana). Usada só no cálculo original. */
 function fotosSemanais(fotos: FotoRow[], preferirAreaId: string | null): FotoRow[] {
   const escolhidas = new Map<string, FotoRow>();
   for (const f of fotos) {
@@ -154,7 +171,15 @@ function fotosSemanais(fotos: FotoRow[], preferirAreaId: string | null): FotoRow
 // ── Cálculo original (meses < 2026-11) ───────────────────────────────────────
 function calcularAreaLegado(fotosDaArea: FotoRow[], mes: string): ScoresFechamentoArea {
   if (fotosDaArea.length === 0) {
-    return { indicadores: null, engajamento: null, sirene: null, metasSemResponsavel: 0, semMembros: false, nota: null };
+    return {
+      indicadores: null,
+      engajamento: null,
+      sirene: null,
+      metasSemResponsavel: 0,
+      metasSemResponsavelIds: [],
+      semMembros: false,
+      nota: null,
+    };
   }
   const semanais = fotosSemanais(fotosDaArea, null);
   const semanaMin = INDICADORES_SEMANA_MIN[mes] ?? null;
@@ -165,6 +190,7 @@ function calcularAreaLegado(fotosDaArea: FotoRow[], mes: string): ScoresFechamen
     engajamento: media(semanais.map(f => notaNumerica(f.eng)).filter((v): v is number => v !== null)),
     sirene: media(semanais.map(f => notaNumerica(f.sir)).filter((v): v is number => v !== null)),
     metasSemResponsavel: 0,
+    metasSemResponsavelIds: [],
     semMembros: false,
     nota:
       semanaMin !== null
@@ -186,33 +212,45 @@ function calcularAreaVigente(opts: {
   const { areaId, mes, membros, fotosPorPessoa, metasDaArea, respPorMeta, pessoasComMetaNoMes } = opts;
   const [ano, mesNum] = mes.split('-').map(Number);
 
-  // ENG / SIR — fotos semanais das pessoas ativas da área
-  const semanais: FotoRow[] = [];
+  // ENG / SIR — "Resultado (Boné Day)" de cada pessoa ativa da área (mesma conta do
+  // Meu Carômetro: semana = média de segunda a sexta; mês = média das semanas) → média da área
+  const engPessoas: number[] = [];
+  const sirPessoas: number[] = [];
   for (const profileId of membros) {
-    semanais.push(...fotosSemanais(fotosPorPessoa.get(profileId) ?? [], areaId));
+    const fotosDaPessoa = fotosPorPessoa.get(profileId) ?? [];
+    const base = (f: FotoRow) => ({ data: f.data, area_id: f.area_id, criado_em: f.criado_em });
+    const eng = resultadoCicloPorSemanas(
+      umaNotaPorDia(fotosDaPessoa.map(f => ({ ...base(f), valor: notaNumerica(f.eng) })), areaId),
+    );
+    const sir = resultadoCicloPorSemanas(
+      umaNotaPorDia(fotosDaPessoa.map(f => ({ ...base(f), valor: notaNumerica(f.sir) })), areaId),
+    );
+    if (eng !== null) engPessoas.push(eng);
+    if (sir !== null) sirPessoas.push(sir);
   }
-  const engajamento = media(semanais.map(f => notaNumerica(f.eng)).filter((v): v is number => v !== null));
-  const sirene = media(semanais.map(f => notaNumerica(f.sir)).filter((v): v is number => v !== null));
+  const engajamento = media(engPessoas);
+  const sirene = media(sirPessoas);
 
-  // IND — estado final das Metas Mães do mês
+  // IND — Metas Mães do mês como se o Boné Day fechasse agora (aberta = 0%)
   const scoresPorPessoa = new Map<string, number[]>();
-  let metasSemResponsavel = 0;
+  const metasSemResponsavelIds: string[] = [];
   for (const meta of metasDaArea) {
     const resps = respPorMeta.get(meta.id) ?? [];
     if (resps.length === 0) {
-      metasSemResponsavel += 1;
+      metasSemResponsavelIds.push(meta.id);
       continue;
     }
     for (const resp of resps) {
-      const score = scoreIndicadorMetaMae({
+      const score = avaliarMetaMae({
         tipo: meta.tipo,
         data_fim: meta.data_fim,
+        data_fim_responsavel: resp.data_fim,
         status: meta.status,
         concluido: resp.concluido,
         concluido_em: resp.concluido_em ?? meta.concluido_em_data,
         ano,
         mes: mesNum,
-      });
+      }).previa;
       if (!scoresPorPessoa.has(resp.profile_id)) scoresPorPessoa.set(resp.profile_id, []);
       scoresPorPessoa.get(resp.profile_id)!.push(score);
     }
@@ -232,7 +270,8 @@ function calcularAreaVigente(opts: {
     indicadores: media(indPessoas),
     engajamento,
     sirene,
-    metasSemResponsavel,
+    metasSemResponsavel: metasSemResponsavelIds.length,
+    metasSemResponsavelIds,
     semMembros: membros.length === 0,
     nota: null,
   };
@@ -280,7 +319,7 @@ export async function calcularScoresFechamento(
   if (membrosRes.error) throw new Error(`area_pessoas: ${membrosRes.error.message}`);
   if (metasRes.error) throw new Error(`objetivos: ${metasRes.error.message}`);
 
-  const metas = (metasRes.data ?? []) as MetaRow[];
+  const metas = ((metasRes.data ?? []) as MetaRow[]).filter(m => !METAS_FORA_DO_BONE_DAY.has(m.id));
   const responsaveis = await carregarResponsaveis(db, metas.map(m => m.id));
 
   const membrosPorArea = new Map<string, Set<string>>();

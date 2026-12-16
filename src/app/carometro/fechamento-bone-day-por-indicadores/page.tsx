@@ -161,6 +161,11 @@ function MetaItem({ m, concluida }: { m: MetaSimples; concluida: boolean }) {
             · {m.meta_unidade}
           </span>
         )}
+        {m.semResponsavel && (
+          <span className="moni-tag-atencao" style={{ marginLeft: '6px', verticalAlign: 'middle' }}>
+            sem responsável
+          </span>
+        )}
       </span>
     </li>
   );

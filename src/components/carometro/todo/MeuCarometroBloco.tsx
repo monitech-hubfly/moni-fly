@@ -78,7 +78,8 @@ export function MeuCarometroBloco() {
               score={indicadoresPrevia?.media ?? null}
               scoreCiclo={ciclo.indicadores}
               labelPrevia="Prévia hoje"
-              labelCiclo={LABEL_CICLO}
+              labelCiclo="Projeção"
+              legendaCiclo="se concluir no prazo"
               indicadoresPrevia={indicadoresPrevia?.porIndicador ?? []}
               indicadoresResultado={indicadores?.porIndicador ?? []}
               tipo="indicadores"

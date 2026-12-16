@@ -347,10 +347,16 @@ export async function gerarSnapshotCarometro(
 
     const { data: objRespData } = await db
       .from('objetivo_responsaveis')
-      .select('objetivo_id, concluido, concluido_em')
+      .select('objetivo_id, concluido, concluido_em, data_fim')
       .eq('profile_id', profileId);
 
-    type ObjRespRow = { objetivo_id: string; concluido: boolean | null; concluido_em: string | null };
+    type ObjRespRow = {
+      objetivo_id: string;
+      concluido: boolean | null;
+      concluido_em: string | null;
+      /** Prazo combinado pela pessoa ao assumir a meta */
+      data_fim: string | null;
+    };
     const objRespRows = (objRespData ?? []) as ObjRespRow[];
     const objIds = objRespRows.map(r => r.objetivo_id).filter(Boolean);
 
@@ -381,8 +387,8 @@ export async function gerarSnapshotCarometro(
           const tipo = (meta.tipo ?? '').toLowerCase();
 
           // Regra única (mesma do Meu Carômetro e do Fechamento Boné Day):
-          // - prazo: recorrente ou sem data_fim → última sexta do mês;
-          //          projeto → data_fim, nunca além da última sexta do mês
+          // - prazo: recorrente ou sem data → dia do Boné Day do mês;
+          //          projeto → prazo combinado pela pessoa, nunca além do dia do Boné Day
           // - concluída: tier por atraso (100/75/50/20), igual em tracking e prévia
           // - aberta: tracking 100% no prazo / 0% vencida; prévia sempre 0%
           const isConcluido = resp?.concluido === true || meta.status === 'concluido';
@@ -391,6 +397,7 @@ export async function gerarSnapshotCarometro(
           const avaliacao = avaliarMetaMae({
             tipo: meta.tipo,
             data_fim: meta.data_fim,
+            data_fim_responsavel: resp?.data_fim ?? null,
             status: meta.status,
             concluido: resp?.concluido,
             concluido_em: concluidoEm,

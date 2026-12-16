@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { isoWeek } from '@/utils/periodos';
 import { listarAreas } from '@/utils/areasOrder';
+import { ehDiaUtil } from '@/lib/carometro/scoring-utils';
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 export type DiaDetalhe = {
@@ -200,12 +201,14 @@ export function useDashboardGeral(nSemanas = 8): UseDashboardGeralResult {
           const porSemana: Record<number, SemanaData> = {};
           for (const sem of semList) {
             const dias = (profMap.get(sem) ?? []).sort((x, y) => x.data.localeCompare(y.data));
-            // Usa o último snapshot da semana — estado mais recente/acumulado —
-            // mesmo critério do useFechamentoBoneDay e alinhado ao que TO DO exibe
+            // Sirene / Engajamento: a semana vale a média dos dias de segunda a sexta —
+            // mesma conta da carinha da semana do Meu Carômetro e do Fechamento Boné Day.
+            // Indicadores: última foto da semana (prévia "se fechasse hoje").
+            const diasUteis = dias.filter(d => ehDiaUtil(d.data));
             const lastDia = dias.length > 0 ? dias[dias.length - 1] : null;
             porSemana[sem] = {
-              sireneScore:      lastDia?.sireneScore      ?? null,
-              engajamentoScore: lastDia?.engajamentoScore ?? null,
+              sireneScore:      avgOrNull(diasUteis.map(d => d.sireneScore)),
+              engajamentoScore: avgOrNull(diasUteis.map(d => d.engajamentoScore)),
               indicadoresScore: lastDia?.indicadoresScore ?? null,
               dias,
             };

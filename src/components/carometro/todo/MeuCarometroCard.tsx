@@ -280,9 +280,9 @@ function SemanaisCirculos({ semanas }: { semanas: SemanaStatusInd[] }) {
 
 // ── Tabela por Meta Mãe (Indicadores) ────────────────────────────────────────
 /**
- * Exibe Prévia e Resultado por Meta Mãe.
- * - Prévia: indicadoresPrevia.porIndicador (Atingível=100%/0% por prazo; Recorrente=score semanal)
- * - Resultado: indicadoresResultado.porIndicador (score da semana de referência)
+ * Exibe Prévia e Projeção por Meta Mãe.
+ * - Prévia: indicadoresPrevia.porIndicador (concluída = nota por atraso; aberta = 0%)
+ * - Projeção: indicadoresResultado.porIndicador (aberta vale 100% enquanto no prazo, 0% depois)
  */
 function MetasMaeTabela({
   previa,
@@ -305,7 +305,7 @@ function MetasMaeTabela({
       <div className="grid grid-cols-[1fr_72px_72px] gap-1 px-2 py-1 text-[9px] font-semibold text-gray-400 uppercase tracking-wide border-b border-gray-100">
         <span>Meta / Indicador</span>
         <span className="text-center">Prévia</span>
-        <span className="text-center">Resultado</span>
+        <span className="text-center">Projeção</span>
       </div>
       {previa.map((ind, i) => {
         const res = resultado[i] ?? null;
@@ -344,6 +344,8 @@ type MeuCarometroCardProps = {
   labelPrevia?: string;
   /** Label da bolinha direita */
   labelCiclo?: string;
+  /** Legenda abaixo do número da bolinha direita (padrão: "resultado") */
+  legendaCiclo?: string;
   diasDaSemana?: DiaStatus[];
   semanasIndicadores?: SemanaStatusInd[];
   /** Indicadores v2: items de Prévia para a tabela por Meta Mãe */
@@ -362,6 +364,7 @@ function MeuCarometroCardInner({
   scoreCiclo,
   labelPrevia,
   labelCiclo,
+  legendaCiclo,
   diasDaSemana,
   semanasIndicadores,
   indicadoresPrevia,
@@ -414,7 +417,7 @@ function MeuCarometroCardInner({
           <span className={`text-2xl font-bold tabular-nums leading-none ${cicloCls}`}>
             {hasCiclo ? `${scoreCiclo}%` : '—'}
           </span>
-          <span className="text-[9px] text-gray-400 mt-0.5">resultado</span>
+          <span className="text-[9px] text-gray-400 mt-0.5">{legendaCiclo ?? 'resultado'}</span>
         </div>
       </div>
 

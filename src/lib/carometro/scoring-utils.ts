@@ -24,6 +24,21 @@ export function ultimaSextaUtilDoMesStr(ano: number, mes: number): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
+/**
+ * Dia do Boné Day por mês ("YYYY-MM" → "YYYY-MM-DD").
+ * Mês sem data cadastrada aqui usa a última sexta-feira do mês.
+ */
+const DATAS_BONE_DAY: Record<string, string> = {
+  '2026-11': '2026-11-27',
+  '2026-12': '2026-12-18',
+};
+
+/** Dia do Boné Day do mês como "YYYY-MM-DD" (limite de prazo das Metas Mães). */
+export function dataBoneDay(ano: number, mes: number): string {
+  const chave = `${ano}-${String(mes).padStart(2, '0')}`;
+  return DATAS_BONE_DAY[chave] ?? ultimaSextaUtilDoMesStr(ano, mes);
+}
+
 const FORMATADOR_BRASILIA = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
@@ -98,19 +113,23 @@ export function tierFilha(dataFim: string | null, concluidoEmData: string | null
 
 /**
  * Prazo de uma Meta Mãe para o IND, como "YYYY-MM-DD".
- * - Recorrente: última sexta-feira do mês.
- * - Atingível-projeto: data_fim, nunca depois da última sexta-feira do mês.
- * - Sem data_fim: última sexta-feira do mês.
+ * - Recorrente: dia do Boné Day do mês.
+ * - Atingível-projeto: prazo que o responsável combinou ao assumir a meta
+ *   (objetivo_responsaveis.data_fim); sem ele, a data_fim da meta.
+ *   Nunca depois do dia do Boné Day.
+ * - Sem nenhuma data: dia do Boné Day do mês.
  */
 export function prazoMetaMae(
   tipo: string | null,
   dataFim: string | null,
   ano: number,
   mes: number, // 1-indexed
+  dataFimResponsavel?: string | null,
 ): string {
-  const maximo = ultimaSextaUtilDoMesStr(ano, mes);
-  if ((tipo ?? '').toLowerCase() === 'recorrente' || !dataFim) return maximo;
-  const fim = String(dataFim).slice(0, 10);
+  const maximo = dataBoneDay(ano, mes);
+  const combinado = dataFimResponsavel || dataFim;
+  if ((tipo ?? '').toLowerCase() === 'recorrente' || !combinado) return maximo;
+  const fim = String(combinado).slice(0, 10);
   return fim > maximo ? maximo : fim;
 }
 
@@ -133,6 +152,8 @@ export type AvaliacaoMetaMae = {
 export function avaliarMetaMae(opts: {
   tipo: string | null;
   data_fim: string | null;
+  /** Prazo combinado pelo responsável ao assumir a meta (objetivo_responsaveis.data_fim). */
+  data_fim_responsavel?: string | null;
   status: string;
   concluido?: boolean | null;
   concluido_em: string | null;
@@ -140,7 +161,7 @@ export function avaliarMetaMae(opts: {
   mes: number; // 1-indexed
   hoje?: Date;
 }): AvaliacaoMetaMae {
-  const prazo = prazoMetaMae(opts.tipo, opts.data_fim, opts.ano, opts.mes);
+  const prazo = prazoMetaMae(opts.tipo, opts.data_fim, opts.ano, opts.mes, opts.data_fim_responsavel);
   const marcadaConcluida = opts.concluido === true || opts.status === 'concluido';
 
   if (marcadaConcluida && opts.concluido_em) {
@@ -171,6 +192,7 @@ export function avaliarMetaMae(opts: {
 export function scoreIndicadorMetaMae(opts: {
   tipo: string | null;
   data_fim: string | null;
+  data_fim_responsavel?: string | null;
   status: string;
   concluido?: boolean | null;
   concluido_em: string | null;
@@ -179,4 +201,79 @@ export function scoreIndicadorMetaMae(opts: {
   hoje?: Date;
 }): number {
   return avaliarMetaMae(opts).score;
+}
+
+// ── Sirene / Engajamento: resultado do ciclo ─────────────────────────────────
+
+/** Nota de um dia ("YYYY-MM-DD") de uma pessoa. */
+export type NotaDiaria = { data: string; valor: number | null };
+
+/** Foto diária de uma pessoa, com o necessário para escolher uma por dia. */
+export type FotoDiaria = NotaDiaria & { area_id?: string | null; criado_em?: string | null };
+
+function diaDaSemanaUtc(data: string): number {
+  return new Date(`${data.slice(0, 10)}T12:00:00Z`).getUTCDay(); // 0=Dom … 6=Sáb
+}
+
+/** Segunda-feira ("YYYY-MM-DD") da semana a que a data pertence. */
+function segundaDaSemana(data: string): string {
+  const d = new Date(`${data.slice(0, 10)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Dia útil (segunda a sexta)? */
+export function ehDiaUtil(data: string): boolean {
+  const dow = diaDaSemanaUtc(data);
+  return dow >= 1 && dow <= 5;
+}
+
+/**
+ * Uma nota por dia para a pessoa. Havendo mais de uma foto no mesmo dia
+ * (pessoa em duas áreas), prefere a gravada em `preferirAreaId`; senão, a mais recente.
+ * Fotos sem nota são ignoradas.
+ */
+export function umaNotaPorDia(fotos: FotoDiaria[], preferirAreaId: string | null): NotaDiaria[] {
+  const escolhidas = new Map<string, FotoDiaria>();
+  for (const f of fotos) {
+    if (typeof f.valor !== 'number' || !Number.isFinite(f.valor)) continue;
+    const dia = f.data.slice(0, 10);
+    const atual = escolhidas.get(dia);
+    if (!atual) {
+      escolhidas.set(dia, f);
+      continue;
+    }
+    const fDaArea = preferirAreaId !== null && f.area_id === preferirAreaId;
+    const atualDaArea = preferirAreaId !== null && atual.area_id === preferirAreaId;
+    if (fDaArea !== atualDaArea) {
+      if (fDaArea) escolhidas.set(dia, f);
+      continue;
+    }
+    if ((f.criado_em ?? '') > (atual.criado_em ?? '')) escolhidas.set(dia, f);
+  }
+  return [...escolhidas.entries()].map(([data, f]) => ({ data, valor: f.valor }));
+}
+
+/**
+ * Resultado do ciclo (carinha "Resultado (Boné Day)") de Sirene ou Engajamento
+ * de uma pessoa — mesma conta no Meu Carômetro e no Fechamento Boné Day:
+ * - cada semana vale a média das notas dos dias de segunda a sexta;
+ * - o ciclo vale a média das semanas.
+ * Espera uma nota por dia (ver `umaNotaPorDia`). Sem nenhuma nota → null.
+ */
+export function resultadoCicloPorSemanas(dias: NotaDiaria[]): number | null {
+  const porSemana = new Map<string, number[]>();
+  for (const d of dias) {
+    if (typeof d.valor !== 'number' || !Number.isFinite(d.valor)) continue;
+    if (!ehDiaUtil(d.data)) continue;
+    const semana = segundaDaSemana(d.data);
+    if (!porSemana.has(semana)) porSemana.set(semana, []);
+    porSemana.get(semana)!.push(Math.round(d.valor));
+  }
+  if (porSemana.size === 0) return null;
+  const mediasSemanais: number[] = [];
+  for (const notas of porSemana.values()) {
+    mediasSemanais.push(Math.round(notas.reduce((a, b) => a + b, 0) / notas.length));
+  }
+  return Math.round(mediasSemanais.reduce((a, b) => a + b, 0) / mediasSemanais.length);
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { semanasIsoNoIntervalo } from '@/utils/periodos';
+import { MES_INICIO_REGRA_METAS, METAS_FORA_DO_BONE_DAY } from '@/lib/carometro/fechamento-scores';
 import type { ScoresFechamentoArea } from '@/lib/carometro/fechamento-scores';
 
 export type MetaBone = {
@@ -12,6 +13,8 @@ export type MetaBone = {
   tipo: string | null;
   meta_unidade: string | null;
   is_chave: boolean;
+  /** Meta Mãe sem responsável: conta como não entregue, mesmo se marcada como concluída. */
+  semResponsavel?: boolean;
 };
 
 export type ComportamentoHoras = {
@@ -145,13 +148,19 @@ export function useFechamentoBoneDay(
       const semanaInicio = semanas.length > 0 ? Math.min(...semanas) : 0;
       const semanaFim    = semanas.length > 0 ? Math.max(...semanas) : 0;
 
+      // Regra vigente: meta arquivada não aparece (igual ao Fechamento por Indicadores).
+      // Meses anteriores continuam como foram apresentados.
+      const statusMetasMes = mes >= MES_INICIO_REGRA_METAS
+        ? ['ativo', 'concluido', 'relancada']
+        : ['ativo', 'concluido', 'relancada', 'arquivado'];
+
       const [objMesRes, objProxRes, ganttRes, scoresRes, fechRes, blockersRes] = await Promise.all([
         // Bug 1 fix: filtrar por mês específico (campo objetivos.mes)
         supabase.from('objetivos')
           .select('id, descricao, tipo, is_chave, meta_unidade, status')
           .eq('area_id', areaId)
           .eq('mes', mes)
-          .in('status', ['ativo', 'concluido', 'relancada', 'arquivado'])
+          .in('status', statusMetasMes)
           .is('objetivo_pai_id', null)
           .order('is_chave', { ascending: false })
           .order('ordem', { ascending: true }),
@@ -206,9 +215,12 @@ export function useFechamentoBoneDay(
         id: o.id, descricao: o.descricao, tipo: o.tipo,
         is_chave: Boolean(o.is_chave), meta_unidade: o.meta_unidade, status: o.status,
       });
-      const metasMesRows = (objMesRes.data ?? []) as ObjRow[];
+      // Metas que não entram em nenhum relatório do Boné Day ficam fora das listas
+      const metasMesRows = ((objMesRes.data ?? []) as ObjRow[]).filter(o => !METAS_FORA_DO_BONE_DAY.has(o.id));
       setMetasMes(metasMesRows.map(toMeta));
-      setMetasProximo(((objProxRes.data ?? []) as ObjRow[]).map(toMeta));
+      setMetasProximo(
+        ((objProxRes.data ?? []) as ObjRow[]).filter(o => !METAS_FORA_DO_BONE_DAY.has(o.id)).map(toMeta),
+      );
 
       // Comportamentos: acao_id → tarefa_id → nome, agrupado por tarefa
       type GanttRow = { acao_id: string; tempo_estimado_horas: number | null };
@@ -251,14 +263,18 @@ export function useFechamentoBoneDay(
       }
       const s = scoresJson.areas[areaId];
 
+      // Meta sem responsável é listada como não entregue, mesmo se marcada como concluída
+      const semResponsavel = new Set(s?.metasSemResponsavelIds ?? []);
+      setMetasMes(metasMesRows.map(o => ({ ...toMeta(o), semResponsavel: semResponsavel.has(o.id) })));
+
       // Nota de rodapé: observação do cálculo e avisos de cadastro que afetam a nota
       const avisos: string[] = [];
       if (s?.nota) avisos.push(s.nota);
       if (s && s.metasSemResponsavel > 0) {
         avisos.push(
           s.metasSemResponsavel === 1
-            ? '1 meta sem responsável, fora da nota de Indicadores'
-            : `${s.metasSemResponsavel} metas sem responsável, fora da nota de Indicadores`,
+            ? '1 meta sem responsável: não entregue e fora da nota de Indicadores'
+            : `${s.metasSemResponsavel} metas sem responsável: não entregues e fora da nota de Indicadores`,
         );
       }
       if (s?.semMembros) avisos.push('Área sem pessoas cadastradas: Engajamento e Sirene sem dados');
