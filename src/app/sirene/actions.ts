@@ -2124,20 +2124,25 @@ export async function listAnexosPorChamados(chamadoIds: number[]): Promise<
   return { ok: true, anexos: rows ?? [] };
 }
 
-/** Upload de anexo: criador (abertura), time (tópico) ou Bombeiro (fechamento). */
-export async function uploadAnexoChamado(
-  chamadoId: number,
-  origem: AnexoOrigem,
-  formData: FormData,
-  topicoId?: number,
-): Promise<SireneActionResult & { anexoId?: number }> {
+/** Registra o anexo depois que o navegador já gravou o arquivo no bucket. */
+export async function registrarAnexoChamado(input: {
+  chamadoId: number;
+  origem: AnexoOrigem;
+  topicoId?: number;
+  storagePath: string;
+  nomeOriginal: string;
+  tipo: string | null;
+}): Promise<SireneActionResult & { anexoId?: number }> {
   const supabase = await createClient();
   const me = await getSireneUserContext(supabase);
   if (!me) return { ok: false, error: 'Faça login.' };
 
-  const file = formData.get('file') as File | null;
-  if (!file || !(file instanceof File) || file.size === 0)
-    return { ok: false, error: 'Selecione um arquivo.' };
+  const { chamadoId, origem, topicoId, storagePath, nomeOriginal, tipo } = input;
+  const nome = nomeOriginal.trim();
+  if (!nome) return { ok: false, error: 'Selecione um arquivo.' };
+  const prefixo = `chamado_${chamadoId}/`;
+  if (!storagePath.startsWith(prefixo) || storagePath.includes('..') || storagePath.includes('\\'))
+    return { ok: false, error: 'Caminho do anexo inválido.' };
 
   const { data: chamado } = await supabase
     .from('sirene_chamados')
@@ -2163,20 +2168,6 @@ export async function uploadAnexoChamado(
       return { ok: false, error: 'Apenas o time do tópico ou Bombeiro pode anexar neste tópico.' };
   }
 
-  const ext = file.name.replace(/^.*\./, '') || 'bin';
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-  const uid = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36);
-  const path =
-    origem === 'topico' && topicoId != null
-      ? `chamado_${chamadoId}/topico_${topicoId}_${uid}_${safeName}`
-      : `chamado_${chamadoId}/${origem}_${uid}_${safeName}`;
-
-  const { error: uploadErr } = await supabase.storage.from('sirene-attachments').upload(path, file, {
-    contentType: file.type || undefined,
-    upsert: false,
-  });
-  if (uploadErr) return { ok: false, error: uploadErr.message };
-
   const { data: inserted, error: insertErr } = await supabase
     .from('sirene_anexos')
     .insert({
@@ -2184,9 +2175,9 @@ export async function uploadAnexoChamado(
       topico_id: origem === 'topico' ? topicoId ?? null : null,
       uploader_id: me.userId,
       uploader_nome: me.userName,
-      storage_path: path,
-      nome_original: file.name,
-      tipo: file.type || null,
+      storage_path: storagePath,
+      nome_original: nome,
+      tipo: tipo || null,
       origem,
     })
     .select('id')

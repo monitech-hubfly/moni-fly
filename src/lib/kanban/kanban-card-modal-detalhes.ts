@@ -3,6 +3,7 @@ import { aplicarDataEnvioCreditoObraNoPreObra } from '@/lib/pre-obra/credito-obr
 import type { NegocioPrazoModo } from '@/lib/kanban/dados-negocio-prazo';
 import { parseNegociacaoLinhasFromDb, type NegociacaoLinha, type NegociacaoLinhaDb } from '@/lib/kanban/negociacao-linhas';
 import type { SlaTipo } from '@/lib/dias-uteis';
+import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual';
 
 /** Linha `rede_franqueados` para o painel esquerdo do modal Kanban. */
 export type RedeFranqueadoModalRow = {
@@ -92,6 +93,7 @@ export type ProcessoModalNegocioPreObra = {
   negociacao_linhas: NegociacaoLinha[];
   // Novos campos
   pct_compra_parcial_terreno: number | null;
+  valor_compra_parcial: string | null;
   pct_vgv_terrenista: number | null;
   m2_terreno: number | null;
   m2_casa: number | null;
@@ -105,6 +107,39 @@ export type ProcessoModalNegocioPreObra = {
   book_empreendimento: string | null;
   /** Link do Check Análise de Crédito. */
   check_analise_credito: string | null;
+  /** Aclive, Declive ou Plano. Segunda fonte da ficha do lote. */
+  topografia: string | null;
+  recuo_frontal_m: number | null;
+  recuo_fundo_m: number | null;
+  recuo_lateral_m: number | null;
+  casa_suites: number | null;
+  casa_banheiros: number | null;
+  casa_vagas_cobertas: number | null;
+  casa_area_m2: number | null;
+  mercado_compat_alta: number | null;
+  mercado_compat_media: number | null;
+  mercado_compat_baixa: number | null;
+  mercado_preco_medio: number | null;
+  mercado_valor_m2: number | null;
+  pos_melhores: number | null;
+  pos_similares: number | null;
+  pos_superiores: number | null;
+  topografia_manual: boolean;
+  recuo_frontal_manual: boolean;
+  recuo_fundo_manual: boolean;
+  recuo_lateral_manual: boolean;
+  casa_suites_manual: boolean;
+  casa_banheiros_manual: boolean;
+  casa_vagas_cobertas_manual: boolean;
+  casa_area_m2_manual: boolean;
+  mercado_compat_alta_manual: boolean;
+  mercado_compat_media_manual: boolean;
+  mercado_compat_baixa_manual: boolean;
+  mercado_preco_medio_manual: boolean;
+  mercado_valor_m2_manual: boolean;
+  pos_melhores_manual: boolean;
+  pos_similares_manual: boolean;
+  pos_superiores_manual: boolean;
 };
 
 const REDE_SELECT = [
@@ -202,6 +237,45 @@ const PROCESSO_SELECT_NEW = [
 /** 621 — opcional até a migration existir no banco. */
 const PROCESSO_SELECT_BOOK_CREDITO = ['book_empreendimento', 'check_analise_credito'].join(',');
 
+/** 695 — opcional até a migration existir no banco. */
+const PROCESSO_SELECT_FICHA_LOTE = ['topografia', 'recuo_frontal_m', 'recuo_fundo_m', 'recuo_lateral_m'].join(',');
+
+/** 696 — opcional até a migration existir no banco. */
+const PROCESSO_SELECT_FICHA_TECNICA = [
+  'casa_suites',
+  'casa_banheiros',
+  'casa_vagas_cobertas',
+  'casa_area_m2',
+  'mercado_compat_alta',
+  'mercado_compat_media',
+  'mercado_compat_baixa',
+  'mercado_preco_medio',
+  'mercado_valor_m2',
+].join(',');
+
+/** 697 — opcional até a migration existir no banco. */
+const PROCESSO_SELECT_POSICIONAMENTO = ['pos_melhores', 'pos_similares', 'pos_superiores'].join(',');
+
+/** 698 — checkbox de valor digitado. Opcional até a migration existir no banco. */
+const PROCESSO_SELECT_MANUAL = [
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
+].join(',');
+
 const PROCESSO_SELECT_PRAZO = [
   'prazo_opcao_dias',
   'prazo_opcao_sla_tipo',
@@ -269,6 +343,7 @@ export type ProcessoNegocioUpdatePayload = {
   negociacao_linhas?: NegociacaoLinhaDb[] | null;
   // Novos campos
   pct_compra_parcial_terreno?: number | null;
+  valor_compra_parcial?: string | null;
   pct_vgv_terrenista?: number | null;
   m2_terreno?: number | null;
   m2_casa?: number | null;
@@ -281,6 +356,38 @@ export type ProcessoNegocioUpdatePayload = {
   valor_recompra?: string | null;
   book_empreendimento?: string | null;
   check_analise_credito?: string | null;
+  topografia?: string | null;
+  recuo_frontal_m?: number | null;
+  recuo_fundo_m?: number | null;
+  recuo_lateral_m?: number | null;
+  casa_suites?: number | null;
+  casa_banheiros?: number | null;
+  casa_vagas_cobertas?: number | null;
+  casa_area_m2?: number | null;
+  mercado_compat_alta?: number | null;
+  mercado_compat_media?: number | null;
+  mercado_compat_baixa?: number | null;
+  mercado_preco_medio?: number | null;
+  mercado_valor_m2?: number | null;
+  pos_melhores?: number | null;
+  pos_similares?: number | null;
+  pos_superiores?: number | null;
+  topografia_manual?: boolean | null;
+  recuo_frontal_manual?: boolean | null;
+  recuo_fundo_manual?: boolean | null;
+  recuo_lateral_manual?: boolean | null;
+  casa_suites_manual?: boolean | null;
+  casa_banheiros_manual?: boolean | null;
+  casa_vagas_cobertas_manual?: boolean | null;
+  casa_area_m2_manual?: boolean | null;
+  mercado_compat_alta_manual?: boolean | null;
+  mercado_compat_media_manual?: boolean | null;
+  mercado_compat_baixa_manual?: boolean | null;
+  mercado_preco_medio_manual?: boolean | null;
+  mercado_valor_m2_manual?: boolean | null;
+  pos_melhores_manual?: boolean | null;
+  pos_similares_manual?: boolean | null;
+  pos_superiores_manual?: boolean | null;
   /** Gerenciados pela seção Dados do Condomínio — omitir ao salvar negócio. */
   nome_condominio?: string | null;
   quadra?: string | null;
@@ -329,6 +436,50 @@ const PROCESSO_UPDATE_NEW_KEYS = [
 
 const PROCESSO_UPDATE_BOOK_CREDITO_KEYS = ['book_empreendimento', 'check_analise_credito'] as const;
 
+/** 701 — opcional até a migration existir no banco. */
+const PROCESSO_SELECT_COMPRA_PARCIAL = 'valor_compra_parcial';
+const PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS = ['valor_compra_parcial'] as const;
+
+const PROCESSO_UPDATE_FICHA_LOTE_KEYS = [
+  'topografia',
+  'recuo_frontal_m',
+  'recuo_fundo_m',
+  'recuo_lateral_m',
+] as const;
+
+const PROCESSO_UPDATE_FICHA_TECNICA_KEYS = [
+  'casa_suites',
+  'casa_banheiros',
+  'casa_vagas_cobertas',
+  'casa_area_m2',
+  'mercado_compat_alta',
+  'mercado_compat_media',
+  'mercado_compat_baixa',
+  'mercado_preco_medio',
+  'mercado_valor_m2',
+] as const;
+
+const PROCESSO_UPDATE_POSICIONAMENTO_KEYS = ['pos_melhores', 'pos_similares', 'pos_superiores'] as const;
+
+const PROCESSO_UPDATE_MANUAL_KEYS = [
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
+] as const;
+
 const PROCESSO_SELECT_GBOX_OZEMPIC = 'link_gbox_ozempic';
 const PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS = ['link_gbox_ozempic'] as const;
 
@@ -369,11 +520,39 @@ async function aplicarColunasOpcionais(
   processoId: string,
   payload: ProcessoNegocioUpdatePayload,
   keys: readonly string[],
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const extra = pickPayload(payload, keys);
+  const extra = semApagarCampoPreenchido(pickPayload(payload, keys), atual, leituraOk);
   if (Object.keys(extra).length === 0) return { ok: true };
   const { error } = await supabase.from('processo_step_one').update(extra as never).eq('id', processoId);
   if (!error || isMissingColumnError(error)) return { ok: true };
+  return { ok: false, error: error.message };
+}
+
+async function aplicarValorCompraParcial(
+  supabase: SupabaseClient,
+  processoId: string,
+  payload: ProcessoNegocioUpdatePayload,
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const extra = semApagarCampoPreenchido(
+    pickPayload(payload, PROCESSO_UPDATE_COMPRA_PARCIAL_KEYS),
+    atual,
+    leituraOk,
+  );
+  if (Object.keys(extra).length === 0) return { ok: true };
+  const preenchido = String(extra.valor_compra_parcial ?? '').trim() !== '';
+  const { error } = await supabase.from('processo_step_one').update(extra as never).eq('id', processoId);
+  if (!error) return { ok: true };
+  if (isMissingColumnError(error) && preenchido) {
+    return {
+      ok: false,
+      error: 'Não foi possível gravar Valor Compra Parcial: a coluna ainda não existe neste banco.',
+    };
+  }
+  if (isMissingColumnError(error)) return { ok: true };
   return { ok: false, error: error.message };
 }
 
@@ -381,10 +560,64 @@ async function aplicarBookCredito(
   supabase: SupabaseClient,
   processoId: string,
   payload: ProcessoNegocioUpdatePayload,
+  atual: Record<string, unknown> | null,
+  leituraOk: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const book = await aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_BOOK_CREDITO_KEYS);
+  const book = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_BOOK_CREDITO_KEYS,
+    atual,
+    leituraOk,
+  );
   if (!book.ok) return book;
-  return aplicarColunasOpcionais(supabase, processoId, payload, PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS);
+  const compra = await aplicarValorCompraParcial(supabase, processoId, payload, atual, leituraOk);
+  if (!compra.ok) return compra;
+  const ozempic = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_GBOX_OZEMPIC_KEYS,
+    atual,
+    leituraOk,
+  );
+  if (!ozempic.ok) return ozempic;
+  const fichaLote = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_FICHA_LOTE_KEYS,
+    atual,
+    leituraOk,
+  );
+  if (!fichaLote.ok) return fichaLote;
+  const tecnica = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_FICHA_TECNICA_KEYS,
+    atual,
+    leituraOk,
+  );
+  if (!tecnica.ok) return tecnica;
+  const posicionamento = await aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_POSICIONAMENTO_KEYS,
+    atual,
+    leituraOk,
+  );
+  if (!posicionamento.ok) return posicionamento;
+  return aplicarColunasOpcionais(
+    supabase,
+    processoId,
+    payload,
+    PROCESSO_UPDATE_MANUAL_KEYS,
+    atual,
+    leituraOk,
+  );
 }
 
 /** Atualiza dados do negócio; faz fallback se colunas novas ainda não existirem no banco. */
@@ -433,9 +666,9 @@ export async function updateProcessoNegocioCampos(
     atual,
     leituraOk,
   );
-  if (Object.keys(full).length === 0) return aplicarBookCredito(supabase, processoId, payload);
+  if (Object.keys(full).length === 0) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   const { error } = await supabase.from('processo_step_one').update(full as never).eq('id', processoId);
-  if (!error) return aplicarBookCredito(supabase, processoId, payload);
+  if (!error) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(error)) return { ok: false, error: error.message };
 
   // Fallback: sem colunas novas
@@ -450,7 +683,7 @@ export async function updateProcessoNegocioCampos(
     leituraOk,
   );
   const { error: errSemNovos } = await supabase.from('processo_step_one').update(semNovos as never).eq('id', processoId);
-  if (!errSemNovos) return aplicarBookCredito(supabase, processoId, payload);
+  if (!errSemNovos) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(errSemNovos)) return { ok: false, error: errSemNovos.message };
 
   const semPrazo = semApagarCampoPreenchido(
@@ -463,7 +696,7 @@ export async function updateProcessoNegocioCampos(
     leituraOk,
   );
   const { error: errSemPrazo } = await supabase.from('processo_step_one').update(semPrazo as never).eq('id', processoId);
-  if (!errSemPrazo) return aplicarBookCredito(supabase, processoId, payload);
+  if (!errSemPrazo) return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
   if (!isMissingColumnError(errSemPrazo)) return { ok: false, error: errSemPrazo.message };
 
   const legacyOnly = semApagarCampoPreenchido(
@@ -473,7 +706,7 @@ export async function updateProcessoNegocioCampos(
   );
   const { error: errLegacy } = await supabase.from('processo_step_one').update(legacyOnly as never).eq('id', processoId);
   if (errLegacy) return { ok: false, error: errLegacy.message };
-  return aplicarBookCredito(supabase, processoId, payload);
+  return aplicarBookCredito(supabase, processoId, payload, atual, leituraOk);
 }
 
 function tituloParaNumeroFranquia(titulo: string): string {
@@ -674,6 +907,7 @@ function mapProcesso(r: Record<string, unknown> | null): ProcessoModalNegocioPre
     negociacao_linhas: parseNegociacaoLinhasFromDb(r.negociacao_linhas),
     // Novos campos
     pct_compra_parcial_terreno: gi('pct_compra_parcial_terreno'),
+    valor_compra_parcial: g('valor_compra_parcial'),
     pct_vgv_terrenista: gi('pct_vgv_terrenista'),
     m2_terreno: gi('m2_terreno'),
     m2_casa: gi('m2_casa'),
@@ -686,6 +920,38 @@ function mapProcesso(r: Record<string, unknown> | null): ProcessoModalNegocioPre
     valor_recompra: g('valor_recompra'),
     book_empreendimento: g('book_empreendimento'),
     check_analise_credito: g('check_analise_credito'),
+    topografia: g('topografia'),
+    recuo_frontal_m: gi('recuo_frontal_m'),
+    recuo_fundo_m: gi('recuo_fundo_m'),
+    recuo_lateral_m: gi('recuo_lateral_m'),
+    casa_suites: gi('casa_suites'),
+    casa_banheiros: gi('casa_banheiros'),
+    casa_vagas_cobertas: gi('casa_vagas_cobertas'),
+    casa_area_m2: gi('casa_area_m2'),
+    mercado_compat_alta: gi('mercado_compat_alta'),
+    mercado_compat_media: gi('mercado_compat_media'),
+    mercado_compat_baixa: gi('mercado_compat_baixa'),
+    mercado_preco_medio: gi('mercado_preco_medio'),
+    mercado_valor_m2: gi('mercado_valor_m2'),
+    pos_melhores: gi('pos_melhores'),
+    pos_similares: gi('pos_similares'),
+    pos_superiores: gi('pos_superiores'),
+    topografia_manual: campoManualMarcado(r.topografia_manual),
+    recuo_frontal_manual: campoManualMarcado(r.recuo_frontal_manual),
+    recuo_fundo_manual: campoManualMarcado(r.recuo_fundo_manual),
+    recuo_lateral_manual: campoManualMarcado(r.recuo_lateral_manual),
+    casa_suites_manual: campoManualMarcado(r.casa_suites_manual),
+    casa_banheiros_manual: campoManualMarcado(r.casa_banheiros_manual),
+    casa_vagas_cobertas_manual: campoManualMarcado(r.casa_vagas_cobertas_manual),
+    casa_area_m2_manual: campoManualMarcado(r.casa_area_m2_manual),
+    mercado_compat_alta_manual: campoManualMarcado(r.mercado_compat_alta_manual),
+    mercado_compat_media_manual: campoManualMarcado(r.mercado_compat_media_manual),
+    mercado_compat_baixa_manual: campoManualMarcado(r.mercado_compat_baixa_manual),
+    mercado_preco_medio_manual: campoManualMarcado(r.mercado_preco_medio_manual),
+    mercado_valor_m2_manual: campoManualMarcado(r.mercado_valor_m2_manual),
+    pos_melhores_manual: campoManualMarcado(r.pos_melhores_manual),
+    pos_similares_manual: campoManualMarcado(r.pos_similares_manual),
+    pos_superiores_manual: campoManualMarcado(r.pos_superiores_manual),
   };
 }
 
@@ -704,10 +970,40 @@ async function fetchProcessoById(supabase: SupabaseClient, id: string) {
       .select(PROCESSO_SELECT_GBOX_OZEMPIC)
       .eq('id', id)
       .maybeSingle();
+    const ficha = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_FICHA_LOTE)
+      .eq('id', id)
+      .maybeSingle();
+    const tecnica = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_FICHA_TECNICA)
+      .eq('id', id)
+      .maybeSingle();
+    const posicionamento = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_POSICIONAMENTO)
+      .eq('id', id)
+      .maybeSingle();
+    const manual = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_MANUAL)
+      .eq('id', id)
+      .maybeSingle();
+    const compraParcial = await supabase
+      .from('processo_step_one')
+      .select(PROCESSO_SELECT_COMPRA_PARCIAL)
+      .eq('id', id)
+      .maybeSingle();
     return mapProcesso({
       ...base,
       ...(extra.error || !extra.data ? {} : (extra.data as unknown as Record<string, unknown>)),
       ...(ozempic.error || !ozempic.data ? {} : (ozempic.data as unknown as Record<string, unknown>)),
+      ...(ficha.error || !ficha.data ? {} : (ficha.data as unknown as Record<string, unknown>)),
+      ...(tecnica.error || !tecnica.data ? {} : (tecnica.data as unknown as Record<string, unknown>)),
+      ...(posicionamento.error || !posicionamento.data ? {} : (posicionamento.data as unknown as Record<string, unknown>)),
+      ...(manual.error || !manual.data ? {} : (manual.data as unknown as Record<string, unknown>)),
+      ...(compraParcial.error || !compraParcial.data ? {} : (compraParcial.data as unknown as Record<string, unknown>)),
     });
   }
 
@@ -967,6 +1263,18 @@ async function fetchEmpresasForCard(
   return { incorporadora, gestora, spe };
 }
 
+async function comValorCompraParcialDoGrupo(
+  supabase: SupabaseClient,
+  cardId: string,
+  processo: ProcessoModalNegocioPreObra | null,
+): Promise<ProcessoModalNegocioPreObra | null> {
+  if (!processo || String(processo.valor_compra_parcial ?? '').trim()) return processo;
+  const { valorCompraParcialDoChecklist } = await import('@/lib/kanban/negocio-checklist-sync');
+  const espelho = await valorCompraParcialDoChecklist(supabase, cardId);
+  if (!espelho) return processo;
+  return { ...processo, valor_compra_parcial: espelho };
+}
+
 /**
  * Carrega rede + processo para o painel esquerdo do `KanbanCardModal`.
  */
@@ -985,7 +1293,11 @@ export async function fetchKanbanCardModalDetalhes(
   const { origem, cardId, cardTitulo, redeFranqueadoId, cardProjetoId, cardProcessoStepOneId } = params;
 
   if (origem === 'legado') {
-    const processo = await fetchProcessoById(supabase, cardId);
+    const processo = await comValorCompraParcialDoGrupo(
+      supabase,
+      cardId,
+      await fetchProcessoById(supabase, cardId),
+    );
     const rede = await resolverRedeModal(supabase, {
       origemRedeId: processo?.origem_rede_franqueados_id,
       numeroFranquia: processo?.numero_franquia,
@@ -1019,10 +1331,14 @@ export async function fetchKanbanCardModalDetalhes(
       cardTitulo,
     });
   }
-  const processo = ocultarTipoNegociacaoHerdadoDoProcesso(processoRaw, {
-    cardProcessoStepOneId,
-    redeProcessoId: rede?.processo_id,
-  });
+  const processo = await comValorCompraParcialDoGrupo(
+    supabase,
+    cardId,
+    ocultarTipoNegociacaoHerdadoDoProcesso(processoRaw, {
+      cardProcessoStepOneId,
+      redeProcessoId: rede?.processo_id,
+    }),
+  );
   const redeIdContrato = rede?.id ?? redeFranqueadoId;
   const empresas =
     empresasEarly ??

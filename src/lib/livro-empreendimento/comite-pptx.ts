@@ -21,13 +21,15 @@ export interface FichaCasaComite {
 
 export type TopografiaLote = 'Aclive' | 'Declive' | 'Plano'
 
+export type ValorOcupacao = number | string | null
+
 export interface OcupacaoComite {
-  casasConstruidas: number | null
-  casasEmConstrucao: number | null
-  casasAVenda: number | null
-  anosCondominio: number | null
-  lotesDisponiveis: number | null
-  totalLotes: number | null
+  casasConstruidas: ValorOcupacao
+  casasEmConstrucao: ValorOcupacao
+  casasAVenda: ValorOcupacao
+  anosCondominio: ValorOcupacao
+  lotesDisponiveis: ValorOcupacao
+  totalLotes: ValorOcupacao
 }
 
 export interface TopicoCondominio {
@@ -224,48 +226,163 @@ function topicosDoSlide(xml: string): TopicoCondominio[] {
   return topicosDosParagrafos(paragrafos)
 }
 
-function primeiroNumero(texto: string, regras: RegExp[]): number | null {
+const NUM = '(\\d{1,3}(?:\\.\\d{3})+|\\d{1,5})'
+const ATE = '(?:ate|a|e|\u2013|\u2014|-)'
+const FAIXA = `${NUM}\\s*${ATE}\\s*${NUM}`
+const APROX = '(?:aproximadamente\\s+|aprox\\.?\\s+|cerca de\\s+|em torno de\\s+|por volta de\\s+)?'
+const CASA = '(?:casas?|unidades?)'
+const TERRENO = '(?:lotes?|terrenos?)'
+const CONSTRUIDA = '(?:construid|concluid|pront|edificad|entreg)'
+
+function inteiroOcupacao(bruto: string | undefined): number | null {
+  if (!bruto) return null
+  const digitos = bruto.replace(/\./g, '')
+  if (!/^\d+$/.test(digitos)) return null
+  const n = Number(digitos)
+  if (!Number.isFinite(n) || n > 20000) return null
+  return n
+}
+
+function valorCapturado(achado: RegExpMatchArray | null): ValorOcupacao {
+  if (!achado) return null
+  const a = inteiroOcupacao(achado[1])
+  const b = inteiroOcupacao(achado[2])
+  if (a == null) return null
+  if (b == null || a === b) return a
+  const menor = Math.min(a, b)
+  const maior = Math.max(a, b)
+  return `${menor}\u2013${maior}`
+}
+
+function primeiroValor(texto: string, regras: RegExp[]): ValorOcupacao {
   for (const regra of regras) {
-    const achado = texto.match(regra)
-    if (!achado?.[1]) continue
-    const n = Number(achado[1])
-    if (Number.isFinite(n)) return n
+    const valor = valorCapturado(texto.match(regra))
+    if (valor != null) return valor
   }
   return null
 }
 
-export function ocupacaoDoTexto(texto: string): OcupacaoComite | null {
-  const plano = semAcento(texto)
-  const ocupacao: OcupacaoComite = {
-    casasConstruidas: primeiroNumero(plano, [/(\d+)\s*casas?\s*construid/]),
-    casasEmConstrucao: primeiroNumero(plano, [
-      /(\d+)\s*(?:casas?\s*)?em\s*constru/,
-      /em\s*constru\w*\s*:?\s*(\d+)/,
+function regra(fonte: string): RegExp {
+  return new RegExp(fonte, 'i')
+}
+
+function trechoProspeccao(plano: string): string | null {
+  const inicio = plano.search(/prospeccao\s+condominio|tamanho lote padrao|tempo de condominio/)
+  if (inicio < 0) return null
+  const resto = plano.slice(inicio)
+  const corte = resto.search(/\b(?:ticket medio|giro)\b/)
+  const fim = corte > 40 ? corte : Math.min(resto.length, 1800)
+  return resto.slice(0, fim)
+}
+
+function idadeDoTrecho(trecho: string, anoAtual: number): number | null {
+  const anos = trecho.match(/(\d{1,3})\s*anos?\b/)
+  if (anos) {
+    const n = Number(anos[1])
+    if (n <= 150) return n
+  }
+  const ano = trecho.match(/\b(19\d{2}|20\d{2})\b/)
+  if (!ano) return null
+  const fundacao = Number(ano[1])
+  if (fundacao < 1950 || fundacao > anoAtual) return null
+  return anoAtual - fundacao
+}
+
+function anosCondominioDe(plano: string, anoAtual: number): ValorOcupacao {
+  const explicito = primeiroValor(plano, [
+    regra(`${FAIXA}\\s*anos?\\s+de\\s+condominio`),
+    regra(`tempo de condominio\\s*:?.{0,80}?${FAIXA}\\s*anos`),
+    regra(`(?:idade(?:\\s+do\\s+condominio)?|condominio com)\\s*:?.{0,40}?${FAIXA}\\s*anos`),
+    regra(`tempo de condominio\\s*:?.{0,80}?${NUM}\\s*anos`),
+    regra(`idade(?:\\s+do\\s+condominio)?\\s*:?.{0,80}?${NUM}\\s*anos`),
+    regra(`condominio com\\s*${NUM}\\s*anos`),
+    regra(`${NUM}\\s*anos?\\s+de\\s+condominio`),
+    regra(`${NUM}\\s*anos?\\s+de\\s+(?:existencia|fundacao|inauguracao)`),
+  ])
+  if (typeof explicito === 'number' && explicito <= 150) return explicito
+  if (typeof explicito === 'string') return explicito
+
+  const janelas = [
+    /tempo de condominio\s*:?\s*([^.]{0,160})/,
+    /idade(?:\s+do\s+condominio)?\s*:?\s*([^.]{0,80})/,
+    /(?:inaugurad|fundad|lancad)\w*\s+em\s+((?:19|20)\d{2})/,
+    /ano de (?:inauguracao|fundacao|lancamento)\s*:?\s*((?:19|20)\d{2})/,
+    /(?:condominio|empreendimento).{0,30}desde\s+((?:19|20)\d{2})/,
+  ]
+  for (const janela of janelas) {
+    const achado = plano.match(janela)
+    if (!achado?.[1]) continue
+    const idade = idadeDoTrecho(achado[1], anoAtual)
+    if (idade != null) return idade
+  }
+  return null
+}
+
+function lerOcupacao(plano: string, anoAtual: number): OcupacaoComite {
+  return {
+    casasConstruidas: primeiroValor(plano, [
+      regra(`${APROX}${FAIXA}\\s*${CASA}\\s*${CONSTRUIDA}`),
+      regra(`${CASA}\\s*${CONSTRUIDA}\\w*\\s*:?\\s*${APROX}${FAIXA}`),
+      regra(`${APROX}${NUM}\\s*${CASA}\\s*${CONSTRUIDA}`),
+      regra(`${CASA}\\s*${CONSTRUIDA}\\w*\\s*:?\\s*${APROX}${NUM}`),
     ]),
-    casasAVenda: primeiroNumero(plano, [
-      /quantas casas estao a venda\s*:?\s*(\d+)/,
-      /(\d+)\s*casas?\s*(?:estao\s*)?a\s*venda/,
-      /casas?\s*a\s*venda\s*:?\s*(?:em torno de\s*|cerca de\s*)?(\d+)/,
+    casasEmConstrucao: primeiroValor(plano, [
+      regra(`entre\\s+${FAIXA}\\s*${CASA}?\\s*em\\s+(?:constru|obra|acabament)`),
+      regra(`${FAIXA}\\s*${CASA}\\s*em\\s+(?:constru|obra|acabament)`),
+      regra(`${NUM}\\s*${CASA}?\\s*em\\s+constru`),
+      regra(`${NUM}\\s+${CASA}\\s+em\\s+(?:obra|acabament)`),
+      regra(`em\\s+constru\\w*\\s*:?\\s*${APROX}${FAIXA}`),
+      regra(`em\\s+constru\\w*\\s*:?\\s*${APROX}${NUM}`),
     ]),
-    anosCondominio: primeiroNumero(plano, [
-      /tempo de condominio\s*:?[^.]*?(\d+)\s*anos/,
-      /idade(?:\s+do\s+condominio)?\s*:?[^.]*?(\d+)\s*anos/,
-      /condominio com\s*(\d+)\s*anos/,
-      /(\d+)\s*anos?\s+de\s+condominio/,
+    casasAVenda: primeiroValor(plano, [
+      regra(`quantas casas estao a venda\\s*:?\\s*${APROX}${NUM}`),
+      regra(`${APROX}${FAIXA}\\s*${CASA}\\s*(?:anunciad|a\\s*venda)`),
+      regra(`${APROX}${NUM}\\s*${CASA}\\s*(?:estao\\s*)?(?:anunciad|a\\s*venda)`),
+      regra(`${CASA}\\s*(?:anunciad\\w*|a\\s*venda)\\s*:?\\s*${APROX}${FAIXA}`),
+      regra(`${CASA}\\s*(?:anunciad\\w*|a\\s*venda)\\s*:?\\s*${APROX}${NUM}`),
     ]),
-    lotesDisponiveis: primeiroNumero(plano, [
-      /restam\s*(\d+)\s*lotes?\s*(?:a\s*venda|disponiv)/,
-      /(\d+)\s*lotes?\s*(?:ainda\s*)?disponiv/,
-      /lotes?\s*(?:ainda\s*)?disponiv\w*\s*:?\s*(\d+)/,
+    anosCondominio: anosCondominioDe(plano, anoAtual),
+    lotesDisponiveis: primeiroValor(plano, [
+      regra(`(?:restam|sobram)\\s*${FAIXA}\\s*${TERRENO}\\s*(?:ainda\\s*)?(?:a\\s*venda|disponiv)`),
+      regra(`(?:restam|sobram)\\s*${NUM}\\s*${TERRENO}\\s*(?:ainda\\s*)?(?:a\\s*venda|disponiv)`),
+      regra(`${FAIXA}\\s*${TERRENO}\\s*(?:ainda\\s*)?(?:a\\s*venda|disponiv|vagos?|livres?)`),
+      regra(`${NUM}\\s*${TERRENO}\\s*(?:ainda\\s*)?(?:a\\s*venda|disponiv|vagos?|livres?)`),
+      regra(`${TERRENO}\\s*(?:ainda\\s*)?(?:disponiv\\w*|a\\s*venda|vagos?|livres?)\\s*:?\\s*${APROX}${FAIXA}`),
+      regra(`${TERRENO}\\s*(?:ainda\\s*)?(?:disponiv\\w*|a\\s*venda|vagos?|livres?)\\s*:?\\s*${APROX}${NUM}`),
     ]),
-    totalLotes: primeiroNumero(plano, [
-      /total de lotes\s*:?\s*(\d+)/,
-      /(\d+)\s*lotes\s*(?:no total|totais)/,
-      /configuracao\s*:?\s*(\d+)\s*lotes\b/,
+    totalLotes: primeiroValor(plano, [
+      regra(`total de lotes\\s*:?\\s*${APROX}${FAIXA}`),
+      regra(`total de lotes\\s*:?\\s*${APROX}${NUM}`),
+      regra(`${FAIXA}\\s*lotes?\\s*(?:no total|totais|ao todo)`),
+      regra(`${NUM}\\s*lotes?\\s*(?:no total|totais|ao todo)`),
+      regra(`configuracao\\s*:?\\s*.{0,40}?${NUM}\\s*lotes?\\b`),
+      regra(`\\b(?:totalizando|totalizam|composto por|existem|possui|sao|ha)\\s+${NUM}\\s*lotes?\\b`),
     ]),
   }
-  if (Object.values(ocupacao).every((valor) => valor == null)) return null
-  return ocupacao
+}
+
+function semOcupacao(ocupacao: OcupacaoComite): boolean {
+  return Object.values(ocupacao).every((valor) => valor == null)
+}
+
+function completarOcupacao(principal: OcupacaoComite, complemento: OcupacaoComite): OcupacaoComite {
+  return {
+    casasConstruidas: principal.casasConstruidas ?? complemento.casasConstruidas,
+    casasEmConstrucao: principal.casasEmConstrucao ?? complemento.casasEmConstrucao,
+    casasAVenda: principal.casasAVenda ?? complemento.casasAVenda,
+    anosCondominio: principal.anosCondominio ?? complemento.anosCondominio,
+    lotesDisponiveis: principal.lotesDisponiveis ?? complemento.lotesDisponiveis,
+    totalLotes: principal.totalLotes ?? complemento.totalLotes,
+  }
+}
+
+export function ocupacaoDoTexto(texto: string, anoAtual = new Date().getFullYear()): OcupacaoComite | null {
+  const plano = semAcento(texto)
+  const focado = trechoProspeccao(plano)
+  const ocupacao = focado
+    ? completarOcupacao(lerOcupacao(focado, anoAtual), lerOcupacao(plano, anoAtual))
+    : lerOcupacao(plano, anoAtual)
+  return semOcupacao(ocupacao) ? null : ocupacao
 }
 
 function fichaDoSlide(xml: string): FichaCasaComite | null {

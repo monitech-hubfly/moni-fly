@@ -120,14 +120,13 @@ function BlockersTodoList({ blockers }: { blockers: BlockerTodo[] }) {
   return (
     <div className="flex flex-col gap-2">
       {blockers.map(b => (
-        <div key={b.id} className="flex flex-col gap-0.5">
-          {b.metaDescricao && (
-            <p className="text-xs text-red-500 font-semibold truncate">{b.metaDescricao}</p>
-          )}
-          <div className="flex items-start gap-1.5">
-            <span className="text-red-400 flex-shrink-0 mt-0.5 text-xs">•</span>
-            <span className="text-sm text-red-700 leading-snug">{b.descricao}</span>
-          </div>
+        <div key={b.id} className="flex items-start gap-1.5">
+          <span className="text-red-400 flex-shrink-0 mt-0.5 text-xs">•</span>
+          {/* Formato: "Meta Mãe: Blocker" */}
+          <span className="text-sm text-red-700 leading-snug">
+            {b.metaDescricao && <span className="font-semibold">{b.metaDescricao}: </span>}
+            {b.descricao}
+          </span>
         </div>
       ))}
     </div>
@@ -164,23 +163,30 @@ function ComentarioEditor({
 }
 
 // ── SecaoMetas ─────────────────────────────────────────────────────────────────
+/** Meta entregue = concluída e com responsável. Sem responsável conta como não entregue. */
+function metaEntregue(m: MetaBone): boolean {
+  return m.status === 'concluido' && !m.semResponsavel;
+}
+
 function MetaItem({ m }: { m: MetaBone }) {
   const isRecorrente = m.tipo?.toLowerCase() === 'recorrente';
-  const icone = m.status === 'concluido' ? '✓' : isRecorrente ? '–' : '✗';
-  const iconeColor = m.status === 'concluido' ? 'text-green-500' : isRecorrente ? 'text-gray-400' : 'text-red-400';
+  const entregue = metaEntregue(m);
+  const icone = entregue ? '✓' : isRecorrente ? '–' : '✗';
+  const iconeColor = entregue ? 'text-green-500' : isRecorrente ? 'text-gray-400' : 'text-red-400';
   return (
     <li className="flex items-start gap-1.5 text-sm">
       <span className={`flex-shrink-0 font-bold mt-px ${iconeColor}`}>
         {icone}
       </span>
-      <span className={`flex-1 min-w-0 ${m.status === 'concluido' ? 'text-gray-400' : 'text-gray-700'}`}>
+      <span className={`flex-1 min-w-0 ${entregue ? 'text-gray-400' : 'text-gray-700'}`}>
         {m.is_chave && <span className="mr-0.5">🔑</span>}
-        <span className={m.status === 'concluido' ? 'line-through' : ''}>{m.descricao}</span>
+        <span className={entregue ? 'line-through' : ''}>{m.descricao}</span>
         {m.meta_unidade && (
           <span className="text-gray-400 ml-1" style={{ textDecoration: 'none' }}>
             · {m.meta_unidade}
           </span>
         )}
+        {m.semResponsavel && <span className="moni-tag-atencao ml-1.5">sem responsável</span>}
       </span>
     </li>
   );
@@ -188,10 +194,10 @@ function MetaItem({ m }: { m: MetaBone }) {
 
 function SecaoMetas({ metas, mensagemVazia }: { metas: MetaBone[]; mensagemVazia?: string }) {
   // 1. Concluídas (qualquer tipo) — topo
-  const concluidas = metas.filter(m => m.status === 'concluido');
+  const concluidas = metas.filter(metaEntregue);
   // 2. Atingíveis não concluídas — meio, ordenadas por prazo
   const atingiveisAbertos = metas
-    .filter(m => m.status !== 'concluido' && m.tipo?.toLowerCase() !== 'recorrente')
+    .filter(m => !metaEntregue(m) && m.tipo?.toLowerCase() !== 'recorrente')
     .sort((a, b) => {
       if (!a.meta_unidade && !b.meta_unidade) return 0;
       if (!a.meta_unidade) return 1;
@@ -199,7 +205,7 @@ function SecaoMetas({ metas, mensagemVazia }: { metas: MetaBone[]; mensagemVazia
       return a.meta_unidade.localeCompare(b.meta_unidade);
     });
   // 3. Recorrentes não concluídas — sempre ao final
-  const recorrentesAbertos = metas.filter(m => m.status !== 'concluido' && m.tipo?.toLowerCase() === 'recorrente');
+  const recorrentesAbertos = metas.filter(m => !metaEntregue(m) && m.tipo?.toLowerCase() === 'recorrente');
 
   return (
     <div>

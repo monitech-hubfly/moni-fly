@@ -132,6 +132,25 @@ export async function POST(req: NextRequest) {
         )
       }
     }
+    if (!persisted) {
+      const soSite = { site_url: siteUrl }
+      try {
+        const adminSite = await createAdminClient().from('condominios').update(soSite).eq('id', condominioId)
+        if (!adminSite.error) persisted = true
+      } catch {
+        persisted = false
+      }
+      if (!persisted) {
+        const userSite = await userClient.from('condominios').update(soSite).eq('id', condominioId)
+        persisted = !userSite.error
+        if (userSite.error && !colunaLivroAusente(userSite.error)) {
+          return NextResponse.json(
+            { error: `Erro ao salvar o site: ${userSite.error.message}` },
+            { status: 500 },
+          )
+        }
+      }
+    }
 
     return NextResponse.json({
       ok: true,

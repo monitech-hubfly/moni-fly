@@ -200,11 +200,16 @@ export function useAgenda(refreshKey = 0): UseAgendaResult {
         effectiveProfileId = simProfileId;
         nomeUsuario        = simNome;
       } else {
-        const { data: areaPessoa } = await supabase
+        // Uma pessoa pode ter mais de um vínculo (ex.: duas áreas): usa o vínculo ativo mais antigo.
+        // (.maybeSingle() falhava com mais de uma linha e deixava o nome vazio.)
+        const { data: areaPessoaRows } = await supabase
           .from('area_pessoas')
           .select('nome')
           .eq('profile_id', user.id)
-          .maybeSingle();
+          .order('ativo', { ascending: false, nullsFirst: false })
+          .order('criado_em', { ascending: true })
+          .limit(1);
+        const areaPessoa = (areaPessoaRows ?? [])[0] as { nome?: string | null } | undefined;
         nomeUsuario = (areaPessoa?.nome as string | null) ?? null;
       }
 

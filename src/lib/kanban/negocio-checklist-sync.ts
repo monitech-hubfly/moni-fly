@@ -6,8 +6,11 @@ import {
   negocioPrazoValoresFromProcessoRow,
   type NegocioPrazoDraft,
 } from '@/lib/kanban/dados-negocio-prazo';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProcessoNegocioUpdatePayload } from '@/lib/kanban/kanban-card-modal-detalhes';
 import { parseNumeroPtBr } from '@/lib/dashboard-novos-negocios/parseMoney';
+import { campoManualMarcado } from '@/lib/livro-empreendimento/campo-manual';
+import { topografiaValida } from '@/lib/livro-empreendimento/recuos-lote';
 import {
   parseNegociacaoChecklistValor,
   serializarNegociacaoChecklist,
@@ -24,6 +27,7 @@ const CAMPOS_TEXTO = [
   'custo_obra',
   'divida_obra',
   'valor_recompra',
+  'valor_compra_parcial',
   'link_pasta_drive',
   'link_bca',
   'link_gbox',
@@ -40,6 +44,23 @@ const CAMPOS_TEXTO = [
   'data_ass_contrato_terreno',
   'book_empreendimento',
   'check_analise_credito',
+  'topografia',
+  'topografia_manual',
+  'recuo_frontal_manual',
+  'recuo_fundo_manual',
+  'recuo_lateral_manual',
+  'casa_suites_manual',
+  'casa_banheiros_manual',
+  'casa_vagas_cobertas_manual',
+  'casa_area_m2_manual',
+  'mercado_compat_alta_manual',
+  'mercado_compat_media_manual',
+  'mercado_compat_baixa_manual',
+  'mercado_preco_medio_manual',
+  'mercado_valor_m2_manual',
+  'pos_melhores_manual',
+  'pos_similares_manual',
+  'pos_superiores_manual',
 ] as const;
 
 const CAMPOS_NUMERO = [
@@ -47,6 +68,21 @@ const CAMPOS_NUMERO = [
   'pct_vgv_terrenista',
   'm2_terreno',
   'm2_casa',
+  'recuo_frontal_m',
+  'recuo_fundo_m',
+  'recuo_lateral_m',
+  'casa_suites',
+  'casa_banheiros',
+  'casa_vagas_cobertas',
+  'casa_area_m2',
+  'mercado_compat_alta',
+  'mercado_compat_media',
+  'mercado_compat_baixa',
+  'mercado_preco_medio',
+  'mercado_valor_m2',
+  'pos_melhores',
+  'pos_similares',
+  'pos_superiores',
 ] as const;
 
 const PRAZOS = ['prazo_opcao', 'prazo_instrumento_garantidor'] as const;
@@ -127,6 +163,12 @@ export function processoPatchFromChecklistNegocio(
     const valores = negocioPrazoValoresFromDraft(prazoDraftFromChecklistValor(raw));
     return negocioPrazoDbPatchFromValores(valores, campo) as ProcessoNegocioUpdatePayload;
   }
+  if (campo.endsWith('_manual')) {
+    return { [campo]: campoManualMarcado(raw) } as ProcessoNegocioUpdatePayload;
+  }
+  if (campo === 'topografia') {
+    return { topografia: topografiaValida(raw) };
+  }
   if ((CAMPOS_NUMERO as readonly string[]).includes(campo)) {
     return { [campo]: numeroOuNull(raw) } as ProcessoNegocioUpdatePayload;
   }
@@ -134,6 +176,31 @@ export function processoPatchFromChecklistNegocio(
     return { [campo]: raw || null } as ProcessoNegocioUpdatePayload;
   }
   return null;
+}
+
+function textoValorChecklist(valor: unknown): string {
+  if (typeof valor === 'string') return valor.trim();
+  if (typeof valor === 'number' && Number.isFinite(valor)) return String(valor);
+  return '';
+}
+
+/** Valor Compra Parcial gravado no espelho do card quando a coluna do processo está vazia. */
+export async function valorCompraParcialDoChecklist(
+  supabase: SupabaseClient,
+  cardId: string,
+): Promise<string | null> {
+  const id = String(cardId ?? '').trim();
+  if (!id) return null;
+
+  const { data, error } = await supabase
+    .from('kanban_card_checklist_compartilhado')
+    .select('valor')
+    .eq('card_id', id)
+    .eq('chave', chaveNegocioChecklist('valor_compra_parcial'))
+    .maybeSingle();
+  if (error || !data) return null;
+  const texto = textoValorChecklist((data as { valor?: unknown }).valor);
+  return texto || null;
 }
 
 export function checklistLinhasFromNegocioPayload(

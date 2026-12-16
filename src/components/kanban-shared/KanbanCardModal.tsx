@@ -82,7 +82,8 @@ import {
 } from '@/lib/actions/card-actions';
 import { enviarHipoteseAoPortfolio } from '@/lib/actions/card-actions';
 import { listarProximasAtividadesRegistroClient } from '@/lib/kanban/proxima-atividade-client';
-import { deletarChamado, listAnexosPorChamados, uploadAnexoChamado, getAnexoChamadoDownloadUrl } from '@/app/sirene/actions';
+import { deletarChamado, listAnexosPorChamados, getAnexoChamadoDownloadUrl } from '@/app/sirene/actions';
+import { enviarAnexoChamado } from '@/lib/sirene/enviar-anexo-chamado';
 import { KANBANS_COM_CHAMADO_JURIDICO } from '@/lib/constants/kanban-ids';
 import { isFrankOrFranqueadoRole, isRedeStaffRole, normalizeAccessRole } from '@/lib/authz';
 import { useAdmin } from '@/context/AdminContext';
@@ -184,6 +185,22 @@ import {
   negocioDraftVazio,
   type NegocioDraftKanban,
 } from '@/lib/kanban/negocio-draft';
+import {
+  TOPOGRAFIAS_LOTE,
+  numeroRecuo,
+  recuosDeMedidas,
+  textoMedidasRecuos,
+  topografiaValida,
+} from '@/lib/livro-empreendimento/recuos-lote';
+import { contagemInformada, medidaInformada, moedaInformada } from '@/lib/livro-empreendimento/ficha-tecnica';
+import { textoComFonte } from '@/lib/livro-empreendimento/campo-manual';
+import {
+  CampoNegocioSidebar,
+  GrupoNegocioSidebar,
+  inputNegocioSidebarClass,
+  moedaNegocioSidebarClass,
+  selectNegocioSidebarClass,
+} from '@/components/kanban-shared/CampoNegocioSidebar';
 import { mesclarDraftLateral } from '@/lib/kanban/mesclar-draft-lateral';
 import {
   opcoesTipoNegociacaoComValorAtual,
@@ -3581,20 +3598,26 @@ export function KanbanCardModal({
   }
 
   async function enviarAnexoSirene() {
-    if (!anexoSireneFileRef.current?.files?.length || sireneChamadoIds.length === 0) return;
-    const formData = new FormData();
-    formData.set('file', anexoSireneFileRef.current.files[0]!);
+    const file = anexoSireneFileRef.current?.files?.[0];
+    if (!file || sireneChamadoIds.length === 0) {
+      setUploadAnexoSireneErr('Selecione um arquivo.');
+      return;
+    }
     setEnviandoAnexoSirene(true);
     setUploadAnexoSireneErr(null);
-    const res = await uploadAnexoChamado(sireneChamadoIds[0]!, 'criador', formData);
-    setEnviandoAnexoSirene(false);
-    if (!res.ok) { setUploadAnexoSireneErr(res.error ?? 'Erro ao enviar.'); return; }
-    if (anexoSireneFileRef.current) anexoSireneFileRef.current.value = '';
-    setAnexosSireneLoading(true);
-    void listAnexosPorChamados(sireneChamadoIds).then((res2) => {
+    try {
+      const res = await enviarAnexoChamado(sireneChamadoIds[0]!, 'criador', file);
+      if (!res.ok) { setUploadAnexoSireneErr(res.error ?? 'Erro ao enviar.'); return; }
+      if (anexoSireneFileRef.current) anexoSireneFileRef.current.value = '';
+      setAnexosSireneLoading(true);
+      const res2 = await listAnexosPorChamados(sireneChamadoIds);
       setAnexosSireneLoading(false);
       if (res2.ok) setAnexosSirene(res2.anexos);
-    });
+    } catch (erro) {
+      setUploadAnexoSireneErr(erro instanceof Error ? erro.message : 'Não foi possível enviar o anexo.');
+    } finally {
+      setEnviandoAnexoSirene(false);
+    }
   }
 
   const secaoHeadPainelCentro = (label: string) => {
@@ -3907,6 +3930,7 @@ export function KanbanCardModal({
           prazo_instrumento_garantidor_data: prazoInstrumentoDb.prazo_instrumento_garantidor_data as string | null,
           negociacao_linhas: negociacaoLinhasToDb(draft.negociacao_linhas),
           pct_compra_parcial_terreno: percentualNegocioForaDaFaixa(pctParcial) ? null : pctParcial,
+          valor_compra_parcial: draft.valor_compra_parcial || null,
           pct_vgv_terrenista: percentualNegocioForaDaFaixa(pctVgv) ? null : pctVgv,
           m2_terreno: parseNumeroPtBr(draft.m2_terreno),
           m2_casa: parseNumeroPtBr(draft.m2_casa),
@@ -3918,6 +3942,38 @@ export function KanbanCardModal({
           data_ass_contrato_terreno: draft.data_ass_contrato_terreno || null,
           book_empreendimento: draft.book_empreendimento?.trim() || null,
           check_analise_credito: draft.check_analise_credito?.trim() || null,
+          topografia: topografiaValida(draft.topografia),
+          recuo_frontal_m: numeroRecuo(draft.recuo_frontal_m),
+          recuo_fundo_m: numeroRecuo(draft.recuo_fundo_m),
+          recuo_lateral_m: numeroRecuo(draft.recuo_lateral_m),
+          casa_suites: contagemInformada(draft.casa_suites),
+          casa_banheiros: contagemInformada(draft.casa_banheiros),
+          casa_vagas_cobertas: contagemInformada(draft.casa_vagas_cobertas),
+          casa_area_m2: medidaInformada(draft.casa_area_m2),
+          mercado_compat_alta: contagemInformada(draft.mercado_compat_alta),
+          mercado_compat_media: contagemInformada(draft.mercado_compat_media),
+          mercado_compat_baixa: contagemInformada(draft.mercado_compat_baixa),
+          mercado_preco_medio: moedaInformada(draft.mercado_preco_medio),
+          mercado_valor_m2: moedaInformada(draft.mercado_valor_m2),
+          pos_melhores: contagemInformada(draft.pos_melhores),
+          pos_similares: contagemInformada(draft.pos_similares),
+          pos_superiores: contagemInformada(draft.pos_superiores),
+          topografia_manual: draft.topografia_manual,
+          recuo_frontal_manual: draft.recuo_frontal_manual,
+          recuo_fundo_manual: draft.recuo_fundo_manual,
+          recuo_lateral_manual: draft.recuo_lateral_manual,
+          casa_suites_manual: draft.casa_suites_manual,
+          casa_banheiros_manual: draft.casa_banheiros_manual,
+          casa_vagas_cobertas_manual: draft.casa_vagas_cobertas_manual,
+          casa_area_m2_manual: draft.casa_area_m2_manual,
+          mercado_compat_alta_manual: draft.mercado_compat_alta_manual,
+          mercado_compat_media_manual: draft.mercado_compat_media_manual,
+          mercado_compat_baixa_manual: draft.mercado_compat_baixa_manual,
+          mercado_preco_medio_manual: draft.mercado_preco_medio_manual,
+          mercado_valor_m2_manual: draft.mercado_valor_m2_manual,
+          pos_melhores_manual: draft.pos_melhores_manual,
+          pos_similares_manual: draft.pos_similares_manual,
+          pos_superiores_manual: draft.pos_superiores_manual,
         },
         basePath: basePathRef.current,
       });
@@ -5207,7 +5263,7 @@ export function KanbanCardModal({
             onChange={(e) => edit.onChange(e.target.value)}
             onBlur={(e) => edit.onBlur?.(e.target.value)}
             placeholder="https://…"
-            className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+            className={`mt-0.5 ${inputNegocioSidebarClass}`}
           />
         </label>
       );
@@ -6909,6 +6965,7 @@ export function KanbanCardModal({
                           setCreditoDraft(next);
                         }}
                         valorTerreno={negocioDraft.valor_terreno}
+                        valorCompraParcial={negocioDraft.valor_compra_parcial}
                         valorObra={negocioDraft.custo_obra}
                         tipoNegocio={negocioDraft.tipo_aquisicao_terreno}
                         bookEmpreendimento={negocioDraft.book_empreendimento}
@@ -8367,6 +8424,7 @@ export function KanbanCardModal({
                           onChange={(v) => editarNegocioDraft((d) => ({ ...d, tipo_aquisicao_terreno: v }))}
                           placeholder="Selecione"
                           className="mt-0.5"
+                          triggerClassName={selectNegocioSidebarClass}
                           options={opcoesTipoNegociacaoComValorAtual(negocioDraft.tipo_aquisicao_terreno)}
                         />
                       </label>
@@ -8375,21 +8433,32 @@ export function KanbanCardModal({
                         <KanbanCardModalMoedaField
                           value={negocioDraft.valor_terreno}
                           onChange={(valor_terreno) => editarNegocioDraft((d) => ({ ...d, valor_terreno }))}
+                          className={moedaNegocioSidebarClass}
                         />
                       </label>
                       {isTipoPermutaParcial(negocioDraft.tipo_aquisicao_terreno) ? (
-                      <label className="block">
-                        <span className="text-[11px] font-medium text-stone-500">% Compra Parcial Terreno</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="100"
-                          value={negocioDraft.pct_compra_parcial_terreno}
-                          onChange={(e) => editarNegocioDraft((d) => ({ ...d, pct_compra_parcial_terreno: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
-                        />
-                      </label>
+                      <div className="col-span-2 space-y-2">
+                        <label className="block">
+                          <span className="text-[11px] font-medium text-stone-500">% Compra Parcial Terreno</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            value={negocioDraft.pct_compra_parcial_terreno}
+                            onChange={(e) => editarNegocioDraft((d) => ({ ...d, pct_compra_parcial_terreno: e.target.value }))}
+                            className={`mt-0.5 ${inputNegocioSidebarClass}`}
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="text-[11px] font-medium text-stone-500">Valor Compra Parcial</span>
+                          <KanbanCardModalMoedaField
+                            value={negocioDraft.valor_compra_parcial}
+                            onChange={(valor_compra_parcial) => editarNegocioDraft((d) => ({ ...d, valor_compra_parcial }))}
+                            className={moedaNegocioSidebarClass}
+                          />
+                        </label>
+                      </div>
                       ) : null}
                       {isTipoPermutaVGV(negocioDraft.tipo_aquisicao_terreno) ? (
                       <label className="block">
@@ -8401,7 +8470,7 @@ export function KanbanCardModal({
                           max="100"
                           value={negocioDraft.pct_vgv_terrenista}
                           onChange={(e) => editarNegocioDraft((d) => ({ ...d, pct_vgv_terrenista: e.target.value }))}
-                          className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                          className={`mt-0.5 ${inputNegocioSidebarClass}`}
                         />
                       </label>
                       ) : null}
@@ -8414,9 +8483,83 @@ export function KanbanCardModal({
                         min="0"
                         value={negocioDraft.m2_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, m2_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
+                    <CampoNegocioSidebar
+                      label="Topografia"
+                      checked={negocioDraft.topografia_manual}
+                      onDigitado={(topografia_manual) => editarNegocioDraft((d) => ({ ...d, topografia_manual }))}
+                    >
+                      <SearchableSelect
+                        value={negocioDraft.topografia}
+                        onChange={(v) => editarNegocioDraft((d) => ({ ...d, topografia: topografiaValida(v) ?? '' }))}
+                        placeholder="Selecione"
+                        triggerClassName={selectNegocioSidebarClass}
+                        options={TOPOGRAFIAS_LOTE.map((nome) => ({ value: nome, label: nome }))}
+                      />
+                    </CampoNegocioSidebar>
+                    <GrupoNegocioSidebar titulo="Recuos (m)">
+                      <div className="grid grid-cols-3 gap-2">
+                        <CampoNegocioSidebar label="Frente" empilhar checked={negocioDraft.recuo_frontal_manual} onDigitado={(recuo_frontal_manual) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_manual }))}>
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_frontal_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_frontal_m: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Fundo" empilhar checked={negocioDraft.recuo_fundo_manual} onDigitado={(recuo_fundo_manual) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_manual }))}>
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_fundo_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_fundo_m: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Laterais" empilhar checked={negocioDraft.recuo_lateral_manual} onDigitado={(recuo_lateral_manual) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_manual }))}>
+                          <input type="number" step="0.01" min="0" value={negocioDraft.recuo_lateral_m} onChange={(e) => editarNegocioDraft((d) => ({ ...d, recuo_lateral_m: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                      </div>
+                    </GrupoNegocioSidebar>
+                    <GrupoNegocioSidebar titulo="Casa">
+                      <div className="grid grid-cols-2 gap-2">
+                        <CampoNegocioSidebar label="Suítes" empilhar checked={negocioDraft.casa_suites_manual} onDigitado={(casa_suites_manual) => editarNegocioDraft((d) => ({ ...d, casa_suites_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_suites} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_suites: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Banheiros" empilhar checked={negocioDraft.casa_banheiros_manual} onDigitado={(casa_banheiros_manual) => editarNegocioDraft((d) => ({ ...d, casa_banheiros_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_banheiros} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_banheiros: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Vagas" empilhar checked={negocioDraft.casa_vagas_cobertas_manual} onDigitado={(casa_vagas_cobertas_manual) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.casa_vagas_cobertas} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_vagas_cobertas: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Área (m²)" empilhar checked={negocioDraft.casa_area_m2_manual} onDigitado={(casa_area_m2_manual) => editarNegocioDraft((d) => ({ ...d, casa_area_m2_manual }))}>
+                          <input type="number" step="0.01" min="0" value={negocioDraft.casa_area_m2} onChange={(e) => editarNegocioDraft((d) => ({ ...d, casa_area_m2: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                      </div>
+                    </GrupoNegocioSidebar>
+                    <GrupoNegocioSidebar titulo="Mercado">
+                      <div className="grid grid-cols-3 gap-2">
+                        <CampoNegocioSidebar label="Alta" empilhar checked={negocioDraft.mercado_compat_alta_manual} onDigitado={(mercado_compat_alta_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_alta} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_alta: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Média" empilhar checked={negocioDraft.mercado_compat_media_manual} onDigitado={(mercado_compat_media_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_media} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_media: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Baixa" empilhar checked={negocioDraft.mercado_compat_baixa_manual} onDigitado={(mercado_compat_baixa_manual) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.mercado_compat_baixa} onChange={(e) => editarNegocioDraft((d) => ({ ...d, mercado_compat_baixa: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                      </div>
+                      <CampoNegocioSidebar label="Preço médio" checked={negocioDraft.mercado_preco_medio_manual} onDigitado={(mercado_preco_medio_manual) => editarNegocioDraft((d) => ({ ...d, mercado_preco_medio_manual }))}>
+                        <KanbanCardModalMoedaField value={negocioDraft.mercado_preco_medio} onChange={(mercado_preco_medio) => editarNegocioDraft((d) => ({ ...d, mercado_preco_medio }))} className={moedaNegocioSidebarClass} />
+                      </CampoNegocioSidebar>
+                      <CampoNegocioSidebar label="Valor médio do m²" checked={negocioDraft.mercado_valor_m2_manual} onDigitado={(mercado_valor_m2_manual) => editarNegocioDraft((d) => ({ ...d, mercado_valor_m2_manual }))}>
+                        <KanbanCardModalMoedaField value={negocioDraft.mercado_valor_m2} onChange={(mercado_valor_m2) => editarNegocioDraft((d) => ({ ...d, mercado_valor_m2 }))} className={moedaNegocioSidebarClass} />
+                      </CampoNegocioSidebar>
+                    </GrupoNegocioSidebar>
+                    <GrupoNegocioSidebar titulo="Avaliações">
+                      <div className="grid grid-cols-3 gap-2">
+                        <CampoNegocioSidebar label="Melhores" empilhar checked={negocioDraft.pos_melhores_manual} onDigitado={(pos_melhores_manual) => editarNegocioDraft((d) => ({ ...d, pos_melhores_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_melhores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_melhores: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Similares" empilhar checked={negocioDraft.pos_similares_manual} onDigitado={(pos_similares_manual) => editarNegocioDraft((d) => ({ ...d, pos_similares_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_similares} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_similares: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                        <CampoNegocioSidebar label="Superiores" empilhar checked={negocioDraft.pos_superiores_manual} onDigitado={(pos_superiores_manual) => editarNegocioDraft((d) => ({ ...d, pos_superiores_manual }))}>
+                          <input type="number" step="1" min="0" value={negocioDraft.pos_superiores} onChange={(e) => editarNegocioDraft((d) => ({ ...d, pos_superiores: e.target.value }))} className={inputNegocioSidebarClass} />
+                        </CampoNegocioSidebar>
+                      </div>
+                    </GrupoNegocioSidebar>
                     {renderNegocioLinkCampo(
                       'Contratos',
                       proc.link_opcao_permuta,
@@ -8448,7 +8591,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_ass_opcao_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_ass_opcao_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <label className="block">
@@ -8457,6 +8600,7 @@ export function KanbanCardModal({
                         value={negocioDraft.produto_modelo_casa}
                         onChange={(v) => editarNegocioDraft((d) => ({ ...d, produto_modelo_casa: v ?? '' }))}
                         className="mt-0.5"
+                        triggerClassName={selectNegocioSidebarClass}
                         options={opcoesProdutoModeloCasaComValorAtual(negocioDraft.produto_modelo_casa)}
                       />
                     </label>
@@ -8476,7 +8620,7 @@ export function KanbanCardModal({
                         min="0"
                         value={negocioDraft.m2_casa}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, m2_casa: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <label className="block">
@@ -8484,6 +8628,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.custo_obra}
                         onChange={(custo_obra) => editarNegocioDraft((d) => ({ ...d, custo_obra }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     {renderNegocioLinkCampo(
@@ -8507,6 +8652,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.vgv_pretendido}
                         onChange={(vgv_pretendido) => editarNegocioDraft((d) => ({ ...d, vgv_pretendido }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     <label className="block">
@@ -8514,6 +8660,7 @@ export function KanbanCardModal({
                       <KanbanCardModalMoedaField
                         value={negocioDraft.valor_recompra}
                         onChange={(valor_recompra) => editarNegocioDraft((d) => ({ ...d, valor_recompra }))}
+                        className={moedaNegocioSidebarClass}
                       />
                     </label>
                     {renderNegocioLinkCampo(
@@ -8554,7 +8701,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_aprovacao_comite}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_aprovacao_comite: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <KanbanCardModalNegocioPrazoField
@@ -8584,7 +8731,7 @@ export function KanbanCardModal({
                         type="date"
                         value={negocioDraft.data_ass_contrato_terreno}
                         onChange={(e) => editarNegocioDraft((d) => ({ ...d, data_ass_contrato_terreno: e.target.value }))}
-                        className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-800"
+                        className={`mt-0.5 ${inputNegocioSidebarClass}`}
                       />
                     </label>
                     <KanbanCardModalNegociacaoLinhasField
@@ -8632,13 +8779,81 @@ export function KanbanCardModal({
                       <div className="text-[11px] font-medium text-stone-500">Valor do Terreno</div>
                       <div className="text-xs text-stone-800">{fmtMoedaKanban(proc.valor_terreno)}</div>
                     </div>
-                    {isTipoPermutaParcial(proc.tipo_aquisicao_terreno) ? (
-                      <div>
-                        <div className="text-[11px] font-medium text-stone-500">% Compra Parcial Terreno</div>
-                        <div className="text-xs text-stone-800">
-                          {proc.pct_compra_parcial_terreno != null ? `${proc.pct_compra_parcial_terreno}%` : '—'}
-                        </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Topografia</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(displayOrDash(topografiaValida(proc.topografia)), proc.topografia_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Recuos</div>
+                      <div className="text-xs text-stone-800">
+                        {textoComFonte(
+                          displayOrDash(
+                            textoMedidasRecuos(
+                              recuosDeMedidas(proc.recuo_frontal_m, proc.recuo_fundo_m, proc.recuo_lateral_m),
+                            ),
+                          ),
+                          proc.recuo_frontal_manual || proc.recuo_fundo_manual || proc.recuo_lateral_manual,
+                        )}
                       </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Suítes</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_suites != null ? String(proc.casa_suites) : '—', proc.casa_suites_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Banheiros</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_banheiros != null ? String(proc.casa_banheiros) : '—', proc.casa_banheiros_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Vagas cobertas</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_vagas_cobertas != null ? String(proc.casa_vagas_cobertas) : '—', proc.casa_vagas_cobertas_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Área construída</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.casa_area_m2 != null ? `${proc.casa_area_m2} m²` : '—', proc.casa_area_m2_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Compatibilidade</div>
+                      <div className="text-xs text-stone-800">
+                        {textoComFonte(
+                          `${proc.mercado_compat_alta ?? '—'} alta · ${proc.mercado_compat_media ?? '—'} média · ${proc.mercado_compat_baixa ?? '—'} baixa`,
+                          proc.mercado_compat_alta_manual || proc.mercado_compat_media_manual || proc.mercado_compat_baixa_manual,
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Preço médio</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(fmtMoedaKanban(proc.mercado_preco_medio == null ? null : String(proc.mercado_preco_medio).replace('.', ',')), proc.mercado_preco_medio_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Valor médio do m²</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(fmtMoedaKanban(proc.mercado_valor_m2 == null ? null : String(proc.mercado_valor_m2).replace('.', ',')), proc.mercado_valor_m2_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Avaliações melhores</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_melhores != null ? String(proc.pos_melhores) : '—', proc.pos_melhores_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Avaliações similares</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_similares != null ? String(proc.pos_similares) : '—', proc.pos_similares_manual)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-stone-500">Concorrentes superiores</div>
+                      <div className="text-xs text-stone-800">{textoComFonte(proc.pos_superiores != null ? String(proc.pos_superiores) : '—', proc.pos_superiores_manual)}</div>
+                    </div>
+                    {isTipoPermutaParcial(proc.tipo_aquisicao_terreno) ? (
+                      <>
+                        <div>
+                          <div className="text-[11px] font-medium text-stone-500">% Compra Parcial Terreno</div>
+                          <div className="text-xs text-stone-800">
+                            {proc.pct_compra_parcial_terreno != null ? `${proc.pct_compra_parcial_terreno}%` : '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-medium text-stone-500">Valor Compra Parcial</div>
+                          <div className="text-xs text-stone-800">{fmtMoedaKanban(proc.valor_compra_parcial)}</div>
+                        </div>
+                      </>
                     ) : null}
                     {isTipoPermutaVGV(proc.tipo_aquisicao_terreno) ? (
                       <div>
@@ -8781,6 +8996,7 @@ export function KanbanCardModal({
                           setCreditoDraft(next);
                         }}
                 valorTerreno={negocioDraft.valor_terreno}
+                valorCompraParcial={negocioDraft.valor_compra_parcial}
                 valorObra={negocioDraft.custo_obra}
                 tipoNegocio={negocioDraft.tipo_aquisicao_terreno}
                 bookEmpreendimento={negocioDraft.book_empreendimento}

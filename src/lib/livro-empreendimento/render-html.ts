@@ -5,6 +5,8 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { OcupacaoComite } from './comite-pptx'
+import { diagramarPrecoFaixa } from './preco-faixa'
 import { textoLinhaRecuos, type RecuosLote } from './recuos-lote'
 
 let logoMoniCache: string | null = null
@@ -69,6 +71,10 @@ export interface BookContext {
   imagensLote?: string[]
   cenarios?: CenariosVenda | null
   valorTerreno?: string | null
+  /** Permuta Parcial: Valor Compra Parcial na ficha do lote e no slide do VGV. */
+  valorEmAberto?: string | null
+  /** Permuta Parcial: Valor Compra Parcial + Custo da Obra, no slide do VGV. */
+  valorTotalCredito?: string | null
   areaTerreno?: string | null
   lote?: string | null
   quadra?: string | null
@@ -85,16 +91,10 @@ export interface BookContext {
     precoMedio: number | null
     valorM2: number | null
   } | null
-  ocupacao?: {
-    casasConstruidas: number | null
-    casasEmConstrucao: number | null
-    casasAVenda: number | null
-    anosCondominio: number | null
-    lotesDisponiveis: number | null
-    totalLotes: number | null
-  } | null
+  ocupacao?: OcupacaoComite | null
   topicosCondominio?: { titulo: string; resumo: string }[] | null
   faixasLote?: { nome: string; area: string; preco: string }[] | null
+  faixasDigitadas?: boolean
 }
 
 const BASE_IMAGENS = 'https://pub-f88479dcde19436782f2cdc1eb048fdb.r2.dev/'
@@ -297,7 +297,7 @@ function renderCover(ctx: BookContext): string {
     ${imgHtml}
     <div class="cover-overlay"></div>
     <div class="cover-top-left">${topIcon}</div>
-    <div class="cover-content">
+    <div class="cover-content cover-content-capa">
       <p class="cover-kicker">Discover Casa Living</p>
       <h1 class="cover-titulo"><span class="cover-word-casa">Casa</span><span class="cover-word-codigo"> ${codigo}</span></h1>
       <p class="cover-subtitulo">Um modelo residencial da coleção Casa Moní</p>
@@ -505,9 +505,10 @@ function renderLocalizacao(ctx: BookContext): string {
 }
 
 function precoFaixa(preco: string): string {
-  const partes = preco.split(/\s*[–—-]\s*/)
-  if (partes.length < 2) return escapeHtml(preco)
-  return `${escapeHtml(partes[0])}<br/>– ${escapeHtml(partes.slice(1).join(' – '))}`
+  const diagrama = diagramarPrecoFaixa(preco)
+  return diagrama.linhas
+    .map((linha) => `<span class="fx-preco-linha">${escapeHtml(linha)}</span>`)
+    .join('<br/>')
 }
 
 function renderFaixasLote(ctx: BookContext): string {
@@ -517,8 +518,9 @@ function renderFaixasLote(ctx: BookContext): string {
     { nome: 'Grandes', area: '≈ 550–650 m²', preco: 'R$ 1,0 mi–1,35 mi' },
     { nome: 'Extra grandes', area: '≈ 800–950 m²', preco: 'R$ 1,2 mi–1,6 mi+' },
   ]
-  const faixas = (ctx.faixasLote ?? []).filter((item) => item.nome && item.area && item.preco).slice(0, 3)
-  const cards = (faixas.length >= 2 ? faixas : padrao).map((faixa, indice) => {
+  const lidas = (ctx.faixasLote ?? []).filter((item) => item.nome && (item.area || item.preco)).slice(0, 3)
+  const faixas = ctx.faixasDigitadas ? lidas : (lidas.length >= 2 ? lidas : padrao)
+  const cards = faixas.map((faixa, indice) => {
     const destaque = indice === 1
     return `<div class="fx-card${destaque ? ' fx-card--destaque' : ''}">
           <div class="fx-card-inner">
@@ -542,7 +544,11 @@ function renderFaixasLote(ctx: BookContext): string {
   </section>`
 }
 
-function numeroEncontrado(valor: number | null | undefined): string | null {
+function numeroEncontrado(valor: number | string | null | undefined): string | null {
+  if (typeof valor === 'string') {
+    const texto = valor.trim()
+    return /^[\d.\u2013]+$/.test(texto) ? texto : null
+  }
   return valor != null && Number.isFinite(valor) ? String(Math.round(valor)) : null
 }
 
@@ -558,12 +564,13 @@ function renderOcupacao(ctx: BookContext): string {
     { valor: numeroEncontrado(ocupacao?.casasAVenda), label: 'Casas à venda no condomínio', ouro: true },
     { valor: numeroEncontrado(ocupacao?.anosCondominio), label: 'Anos de condomínio', ouro: false },
   ].filter((item): item is { valor: string; label: string; ouro: boolean } => item.valor != null)
-  const statsHtml = stats.map((item) =>
-    '<div class="oc-stat">' +
-      '<p class="oc-stat-num' + (item.ouro ? ' oc-stat-num--ouro' : '') + '">' + item.valor + '</p>' +
+  const statsHtml = stats.map((item) => {
+    const faixa = item.valor.includes('\u2013') ? ' oc-stat-num--faixa' : ''
+    return '<div class="oc-stat">' +
+      '<p class="oc-stat-num' + (item.ouro ? ' oc-stat-num--ouro' : '') + faixa + '">' + item.valor + '</p>' +
       '<p class="oc-stat-lbl">' + escapeHtml(item.label) + '</p>' +
-    '</div>',
-  ).join('')
+    '</div>'
+  }).join('')
 
   const lote = ctx.lote?.trim() || ''
   const quadra = ctx.quadra?.trim() || ''
@@ -582,7 +589,7 @@ function renderOcupacao(ctx: BookContext): string {
       <h2 class="oc-titulo">Ocupação</h2>
       <div class="oc-rule"></div>
       ${disponiveis ? `<p class="oc-disp-lbl">Lotes ainda disponíveis</p>
-      <p class="oc-disp-num">${disponiveis}</p>` : ''}
+      <p class="oc-disp-num${disponiveis.includes('\u2013') ? ' oc-disp-num--faixa' : ''}">${disponiveis}</p>` : ''}
       ${frase ? `<p class="oc-disp-txt">${frase}</p>` : ''}
     </div>
     <div class="oc-direita">
@@ -607,6 +614,7 @@ function renderDetalheLote(ctx: BookContext): string {
   const fotos = ctx.imagensLote ?? []
   const areaLote = ctx.areaTerreno?.trim() || '0 m²'
   const valorLote = ctx.valorTerreno?.trim() || 'R$ 0'
+  const valorAberto = ctx.valorEmAberto?.trim() || ''
   const topografia = ctx.topografia?.trim() || ''
   const linhaRecuos = textoLinhaRecuos(ctx.recuos)
   const fotoHtml = (indice: number, legenda?: string) => {
@@ -624,6 +632,8 @@ function renderDetalheLote(ctx: BookContext): string {
       <p class="lt-medida-num">${escapeHtml(areaLote)}</p>
       <p class="lt-medida-lbl">Valor do lote</p>
       <p class="lt-medida-valor">${escapeHtml(valorLote)}</p>
+      ${valorAberto ? `<p class="lt-medida-lbl">Valor em aberto</p>
+      <p class="lt-medida-valor">${escapeHtml(valorAberto)}</p>` : ''}
       <div class="lt-itens">
         <div class="lt-item">${topo}<span>Topografia · ${escapeHtml(topografia)}</span></div>
         ${linhaRecuos ? `<div class="lt-item">${recuo}<span>${escapeHtml(linhaRecuos)}</span></div>` : ''}
@@ -916,7 +926,7 @@ function renderFichaTecnica(ctx: BookContext): string {
         <div class="esp-card"><p class="esp-num">${suites}</p><p class="esp-label">Suítes</p></div>
         <div class="esp-card"><p class="esp-num">${banheiros}</p><p class="esp-label">Banheiros</p></div>
         <div class="esp-card"><p class="esp-num">${vagas}</p><p class="esp-label">Vagas cobertas</p></div>
-        <div class="esp-card"><p class="esp-num esp-num-gold">${escapeHtml(area)}</p><p class="esp-label">Área construída</p></div>
+        <div class="esp-card"><p class="esp-num esp-num-gold">${escapeHtml(area)}</p><p class="esp-label">Área de Vendas</p></div>
       </div>
       <div class="esp-mercado">
         <div class="esp-mercado-texto">
@@ -1011,6 +1021,8 @@ function moedaTexto(valor: number): string {
 
 function renderViabilidade(ctx: BookContext): string {
   const terreno = ctx.valorTerreno?.trim() || 'R$ 0'
+  const aberto = ctx.valorEmAberto?.trim() || ''
+  const credito = ctx.valorTotalCredito?.trim() || ''
   const obra = ctx.valorObra?.trim() || 'R$ 0'
   const vgv = ctx.vgvTarget?.trim() || 'R$ 0'
   const terrenoNum = numeroMoeda(terreno)
@@ -1022,19 +1034,37 @@ function renderViabilidade(ctx: BookContext): string {
   const partesBarra = [terrenoNum, obraNum, potencial].map((parte) => Math.max(parte, 0))
   const somaBarra = partesBarra.reduce((acc, parte) => acc + parte, 0)
   const larguraBarra = partesBarra.map((parte) => (somaBarra > 0 ? `${(parte / somaBarra) * 100}%` : '0%'))
+  const celulaAberto = aberto
+    ? `<div class="via-cell">
+          <p class="via-label">Valor do terreno em aberto</p>
+          <p class="via-valor">${escapeHtml(aberto)}</p>
+          <p class="via-credito">necessário crédito</p>
+        </div>`
+    : ''
+  const celulaCredito = credito
+    ? `<div class="via-cell">
+          <p class="via-label">Valor total do crédito</p>
+          <p class="via-valor">${escapeHtml(credito)}</p>
+        </div>`
+    : ''
+  const colunas = 3 + (aberto ? 1 : 0) + (credito ? 1 : 0)
+  const classeBox = colunas >= 5 ? ' via-box-cinco' : colunas === 4 ? ' via-box-quatro' : ''
   return `<section class="page page-via">
     <div class="via">
       <p class="via-kicker">Viabilidade</p>
       <h2 class="via-titulo">Do terreno ao <em>VGV</em></h2>
-      <div class="via-box">
+      <div class="via-box${classeBox}">
         <div class="via-cell">
           <p class="via-label">Valor do terreno</p>
           <p class="via-valor">${escapeHtml(terreno)}</p>
         </div>
+        ${celulaAberto}
         <div class="via-cell">
           <p class="via-label">Valor de obra</p>
           <p class="via-valor">${escapeHtml(obra)}</p>
+          <p class="via-credito">necessário crédito</p>
         </div>
+        ${celulaCredito}
         <div class="via-cell">
           <p class="via-label">VGV target</p>
           <p class="via-valor via-valor-gold">${escapeHtml(vgv)}</p>
@@ -1112,12 +1142,10 @@ function renderEncerramento(ctx: BookContext): string {
   const casa = escapeHtml(nomeCatalogo(ctx.casa).toUpperCase())
   const condominio = ctx.condominio?.nome?.trim()
   const noCondominio = condominio ? `, no ${escapeHtml(condominio)}` : ''
-  const marca = marcaMoni('fim-marca')
   const wordmark = marcaMoni('fim-wordmark')
 
   return `<section class="page page-fim">
     <div class="fim-centro">
-      ${marca}
       <h2 class="fim-frase">A Casa ${casa}${noCondominio} —<br/>um convite para <em>viver bem.</em></h2>
       ${wordmark}
     </div>
@@ -1275,6 +1303,10 @@ function estilos(): string {
       z-index: 2;
     }
 
+    .cover-content-capa {
+      bottom: 30mm;
+    }
+
     .cover-kicker {
       font-family: Inter, Arial, Helvetica, sans-serif;
       font-size: 13px;
@@ -1357,7 +1389,7 @@ function estilos(): string {
       width: 100%;
       height: 0.5px;
       background: rgba(255,255,255,0.20);
-      margin-bottom: 4.5mm;
+      margin-bottom: 5.5mm;
     }
 
     .cover-footer-row {
@@ -1380,8 +1412,10 @@ function estilos(): string {
     .cover-footer-label {
       font-family: Inter, Arial, Helvetica, sans-serif;
       font-size: 12px;
+      line-height: 1;
       letter-spacing: 0.28em;
       text-transform: uppercase;
+      white-space: nowrap;
       color: rgba(255,255,255,0.60);
     }
 
@@ -2656,6 +2690,20 @@ function estilos(): string {
       overflow: hidden;
     }
 
+    .via-box-quatro { grid-template-columns: repeat(4, 1fr); }
+
+    .via-box-quatro .via-cell { padding: 28px 20px 32px; }
+
+    .via-box-quatro .via-valor { font-size: 26px; }
+
+    .via-box-cinco { grid-template-columns: repeat(5, 1fr); }
+
+    .via-box-cinco .via-cell { padding: 24px 14px 28px; }
+
+    .via-box-cinco .via-label { font-size: 10px; letter-spacing: 0.08em; }
+
+    .via-box-cinco .via-valor { font-size: 20px; }
+
     .via-cell {
       display: flex;
       flex-direction: column;
@@ -2687,6 +2735,16 @@ function estilos(): string {
     }
 
     .via-valor-gold { color: var(--gold); }
+
+    .via-credito {
+      margin: 14px 0 0;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 14px;
+      font-style: italic;
+      font-weight: 500;
+      line-height: 1.2;
+      color: var(--gold);
+    }
 
     .via-base { margin-top: auto; }
 
@@ -3041,6 +3099,10 @@ function estilos(): string {
       color: var(--gold);
     }
 
+    .fx-preco-linha {
+      white-space: nowrap;
+    }
+
     .blank {
       display: inline-block;
       color: var(--gray-mid);
@@ -3115,6 +3177,10 @@ function estilos(): string {
       line-height: 1;
       color: var(--gold);
       margin: 0 0 14px;
+    }
+
+    .oc-disp-num--faixa {
+      font-size: 42px;
     }
 
     .oc-disp-txt {
@@ -3206,6 +3272,10 @@ function estilos(): string {
 
     .oc-stat-num--ouro {
       color: var(--gold);
+    }
+
+    .oc-stat-num--faixa {
+      font-size: 26px;
     }
 
     .oc-stat-lbl {
@@ -3377,12 +3447,6 @@ function estilos(): string {
       flex-direction: column;
       align-items: center;
       text-align: center;
-    }
-
-    .fim-marca {
-      width: 132px;
-      height: auto;
-      margin-bottom: 28px;
     }
 
     .fim-frase {

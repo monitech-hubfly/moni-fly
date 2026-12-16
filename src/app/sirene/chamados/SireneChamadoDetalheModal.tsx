@@ -39,7 +39,8 @@ import {
 } from './actions';
 import { MencaoContentEditable } from '@/components/kanban-shared/MencaoContentEditable';
 import type { TopicoPainelLinha } from '../actions';
-import { listAnexosChamado, uploadAnexoChamado, getAnexoChamadoDownloadUrl, excluirAnexoChamado } from '../actions';
+import { listAnexosChamado, getAnexoChamadoDownloadUrl, excluirAnexoChamado } from '../actions';
+import { enviarAnexoChamado } from '@/lib/sirene/enviar-anexo-chamado';
 
 type AnexoRow = {
   id: number;
@@ -297,20 +298,30 @@ export function SireneChamadoDetalheModal({
 
   async function enviarAnexo() {
     const scid = row.sirene_chamado_id;
-    if (!anexoFileRef.current?.files?.length || scid == null) return;
-    const formData = new FormData();
-    formData.set('file', anexoFileRef.current.files[0]!);
+    const file = anexoFileRef.current?.files?.[0];
+    if (!file || scid == null) {
+      setUploadAnexoErr('Selecione um arquivo.');
+      return;
+    }
     setEnviandoAnexo(true);
     setUploadAnexoErr(null);
-    const res = await uploadAnexoChamado(scid, 'criador', formData);
-    setEnviandoAnexo(false);
-    if (!res.ok) { setUploadAnexoErr(res.error ?? 'Erro ao enviar.'); return; }
-    if (anexoFileRef.current) anexoFileRef.current.value = '';
-    setAnexosLoading(true);
-    void listAnexosChamado(scid).then((res2) => {
+    try {
+      const res = await enviarAnexoChamado(scid, 'criador', file);
+      if (!res.ok) {
+        setUploadAnexoErr(res.error ?? 'Erro ao enviar.');
+        return;
+      }
+      if (anexoFileRef.current) anexoFileRef.current.value = '';
+      setAnexosLoading(true);
+      const res2 = await listAnexosChamado(scid);
       setAnexosLoading(false);
       if (res2.ok) setAnexos(res2.anexos);
-    });
+      else setUploadAnexoErr(res2.error);
+    } catch (erro) {
+      setUploadAnexoErr(erro instanceof Error ? erro.message : 'Não foi possível enviar o anexo.');
+    } finally {
+      setEnviandoAnexo(false);
+    }
   }
 
   const commentKey = row.card_id ?? (row.sirene_chamado_id != null ? `sirene-${row.sirene_chamado_id}` : null);

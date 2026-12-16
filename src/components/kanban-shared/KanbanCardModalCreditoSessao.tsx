@@ -18,6 +18,7 @@ type Props = {
   draft: CreditoLateral;
   onChange: (next: CreditoLateral) => void;
   valorTerreno: string;
+  valorCompraParcial: string;
   valorObra: string;
   tipoNegocio: string;
   bookEmpreendimento: string;
@@ -257,6 +258,7 @@ export function KanbanCardModalCreditoSessao({
   draft,
   onChange,
   valorTerreno,
+  valorCompraParcial,
   valorObra,
   tipoNegocio,
   bookEmpreendimento,
@@ -297,6 +299,10 @@ export function KanbanCardModalCreditoSessao({
       </div>
       <BlocoRecolhivel titulo="Terreno" aberto={abertos.terreno} onToggle={() => alternar('terreno')}>
       <CampoLeitura label="Valor do Terreno" valor={valorTerreno.trim() ? fmtMoedaKanban(valorTerreno) : ''} />
+      <CampoLeitura
+        label="Valor Compra Parcial"
+        valor={valorCompraParcial.trim() ? fmtMoedaKanban(valorCompraParcial) : ''}
+      />
       <CampoLeitura
         label="Valor do Terreno em aberto"
         valor={

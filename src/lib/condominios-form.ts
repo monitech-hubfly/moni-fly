@@ -34,6 +34,13 @@ export type CondominioFormDraft = {
   quantidade_lotes: string;
   metragem_lotes: string;
   metragem_casas: string;
+  faixa_medios_area: string;
+  faixa_medios_preco: string;
+  faixa_grandes_area: string;
+  faixa_grandes_preco: string;
+  faixa_extra_area: string;
+  faixa_extra_preco: string;
+  faixas_lote_manual: boolean;
   planta_cadastral: string;
   manual_obras: string;
   casas_concorrentes: string;
@@ -64,6 +71,13 @@ export function emptyCondominioFormDraft(): CondominioFormDraft {
     quantidade_lotes: '',
     metragem_lotes: '',
     metragem_casas: '',
+    faixa_medios_area: '',
+    faixa_medios_preco: '',
+    faixa_grandes_area: '',
+    faixa_grandes_preco: '',
+    faixa_extra_area: '',
+    faixa_extra_preco: '',
+    faixas_lote_manual: false,
     planta_cadastral: '',
     manual_obras: '',
     casas_concorrentes: '',
@@ -92,6 +106,13 @@ export function condominioRowToFormDraft(r: CondominioRow): CondominioFormDraft 
     quantidade_lotes: integerInputFromValue(r.quantidade_lotes),
     metragem_lotes: r.metragem_lotes ?? '',
     metragem_casas: r.metragem_casas ?? '',
+    faixa_medios_area: r.faixa_medios_area ?? '',
+    faixa_medios_preco: r.faixa_medios_preco ?? '',
+    faixa_grandes_area: r.faixa_grandes_area ?? '',
+    faixa_grandes_preco: r.faixa_grandes_preco ?? '',
+    faixa_extra_area: r.faixa_extra_area ?? '',
+    faixa_extra_preco: r.faixa_extra_preco ?? '',
+    faixas_lote_manual: r.faixas_lote_manual === true,
     planta_cadastral: r.planta_cadastral ?? '',
     manual_obras: r.manual_obras ?? '',
     casas_concorrentes: r.casas_concorrentes ?? '',
@@ -120,6 +141,13 @@ export function condominioFormDraftToPatch(d: CondominioFormDraft): CondominioPa
     quantidade_lotes: parseIntegerInput(d.quantidade_lotes),
     metragem_lotes: d.metragem_lotes.trim() || null,
     metragem_casas: d.metragem_casas.trim() || null,
+    faixa_medios_area: d.faixa_medios_area.trim() || null,
+    faixa_medios_preco: d.faixa_medios_preco.trim() || null,
+    faixa_grandes_area: d.faixa_grandes_area.trim() || null,
+    faixa_grandes_preco: d.faixa_grandes_preco.trim() || null,
+    faixa_extra_area: d.faixa_extra_area.trim() || null,
+    faixa_extra_preco: d.faixa_extra_preco.trim() || null,
+    faixas_lote_manual: d.faixas_lote_manual,
     planta_cadastral: d.planta_cadastral.trim() || null,
     manual_obras: d.manual_obras.trim() || null,
     casas_concorrentes: d.casas_concorrentes.trim() || null,

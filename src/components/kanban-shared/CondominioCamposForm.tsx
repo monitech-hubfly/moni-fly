@@ -10,6 +10,8 @@ import {
 import type { CondominioFormDraft } from '@/lib/condominios-form';
 import { UFS_BRASIL } from '@/lib/uf';
 import { SearchableSelect } from '@/components/SearchableSelect';
+import { FaixasLoteCondominioCampos } from './FaixasLoteCondominioCampos';
+import { faixasLoteDraftFromRow } from '@/lib/condominios-faixas-lote';
 import { CondominioPrazosAprovacaoFields } from './CondominioPrazosAprovacaoFields';
 
 const inputCls =
@@ -73,6 +75,13 @@ export function CondominioCamposForm({
         />
         <FieldView label="Quantidade de lotes" value={formatCondominioInteiro(row.quantidade_lotes)} />
         <FieldView label="Metragem dos lotes (média ou faixas)" value={row.metragem_lotes ?? ''} />
+        <FieldView label="Médios — metragem" value={row.faixa_medios_area ?? ''} />
+        <FieldView label="Médios — valor" value={row.faixa_medios_preco ?? ''} />
+        <FieldView label="Grandes — metragem" value={row.faixa_grandes_area ?? ''} />
+        <FieldView label="Grandes — valor" value={row.faixa_grandes_preco ?? ''} />
+        <FieldView label="Extra grandes — metragem" value={row.faixa_extra_area ?? ''} />
+        <FieldView label="Extra grandes — valor" value={row.faixa_extra_preco ?? ''} />
+        <FieldView label="Faixas digitadas na apresentação" value={row.faixas_lote_manual ? 'Sim' : 'Não'} />
         <FieldView
           label="Metragem / tipologia média das casas (média ou faixas)"
           value={row.metragem_casas ?? ''}
@@ -278,6 +287,18 @@ export function CondominioCamposForm({
           className={inputCls}
         />
       </label>
+      <FaixasLoteCondominioCampos
+        draft={faixasLoteDraftFromRow({
+          faixa_medios_area: draft.faixa_medios_area,
+          faixa_medios_preco: draft.faixa_medios_preco,
+          faixa_grandes_area: draft.faixa_grandes_area,
+          faixa_grandes_preco: draft.faixa_grandes_preco,
+          faixa_extra_area: draft.faixa_extra_area,
+          faixa_extra_preco: draft.faixa_extra_preco,
+          faixas_lote_manual: draft.faixas_lote_manual,
+        })}
+        onChange={onChange}
+      />
       <label className="col-span-2 block">
         <span className="text-[11px] font-medium text-stone-500">
           Metragem / tipologia média das casas (média ou faixas)

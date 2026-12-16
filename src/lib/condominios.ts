@@ -24,6 +24,13 @@ export type CondominioRow = {
   quantidade_lotes: number | null;
   metragem_lotes: string | null;
   metragem_casas: string | null;
+  faixa_medios_area: string | null;
+  faixa_medios_preco: string | null;
+  faixa_grandes_area: string | null;
+  faixa_grandes_preco: string | null;
+  faixa_extra_area: string | null;
+  faixa_extra_preco: string | null;
+  faixas_lote_manual: boolean;
   planta_cadastral: string | null;
   manual_obras: string | null;
   casas_concorrentes: string | null;
@@ -128,6 +135,12 @@ export function condominioRowMatchesBusca(row: CondominioRow, busca: string): bo
     numToSearch(row.quantidade_lotes),
     row.metragem_lotes,
     row.metragem_casas,
+    row.faixa_medios_area,
+    row.faixa_medios_preco,
+    row.faixa_grandes_area,
+    row.faixa_grandes_preco,
+    row.faixa_extra_area,
+    row.faixa_extra_preco,
     row.planta_cadastral,
     row.manual_obras,
     row.casas_concorrentes,
@@ -224,6 +237,13 @@ function mapRow(r: Record<string, unknown>): CondominioRow {
     quantidade_lotes: parseIntegerField(r.quantidade_lotes),
     metragem_lotes: textoDb(r.metragem_lotes),
     metragem_casas: textoDb(r.metragem_casas),
+    faixa_medios_area: textoDb(r.faixa_medios_area),
+    faixa_medios_preco: textoDb(r.faixa_medios_preco),
+    faixa_grandes_area: textoDb(r.faixa_grandes_area),
+    faixa_grandes_preco: textoDb(r.faixa_grandes_preco),
+    faixa_extra_area: textoDb(r.faixa_extra_area),
+    faixa_extra_preco: textoDb(r.faixa_extra_preco),
+    faixas_lote_manual: r.faixas_lote_manual === true,
     planta_cadastral: textoDb(r.planta_cadastral),
     manual_obras: textoDb(r.manual_obras),
     casas_concorrentes: textoDb(r.casas_concorrentes),
@@ -307,6 +327,13 @@ export type CondominioPatch = {
   quantidade_lotes?: number | null;
   metragem_lotes?: string | null;
   metragem_casas?: string | null;
+  faixa_medios_area?: string | null;
+  faixa_medios_preco?: string | null;
+  faixa_grandes_area?: string | null;
+  faixa_grandes_preco?: string | null;
+  faixa_extra_area?: string | null;
+  faixa_extra_preco?: string | null;
+  faixas_lote_manual?: boolean;
   planta_cadastral?: string | null;
   manual_obras?: string | null;
   casas_concorrentes?: string | null;

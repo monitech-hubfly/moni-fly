@@ -1,14 +1,24 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RECUOS_VAZIOS, type RecuosLote } from '@/lib/livro-empreendimento/recuos-lote';
+import { cenariosLivroVazios, type CenariosLivroForm } from '@/lib/livro-empreendimento/cenarios-livro';
+import { RESERVA_FICHA_VAZIA, type ReservaFichaTecnica } from '@/lib/livro-empreendimento/ficha-tecnica';
 import { DocumentArrowDownIcon, BookOpenIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { DadosNegocioBookSecao } from '@/components/livro-empreendimento/DadosNegocioBookSecao';
 import type { FunilLivroOpcao } from '@/app/apresentacoes/book-empreendimento/dados-negocio-actions';
 import { CAMPOS_EXIBICAO_CONDOMINIO } from '@/lib/condominio-campos-exibicao';
-import type { CondominioRow } from '@/lib/condominios';
+import { normalizarSiteCondominio, type CondominioRow } from '@/lib/condominios';
+import { atualizarCondominio } from '@/app/rede-franqueados/condominios-actions';
+import { FaixasLoteCondominioCampos } from '@/components/kanban-shared/FaixasLoteCondominioCampos';
+import {
+  faixasLoteDraftFromRow,
+  faixasLotePatchFromDraft,
+  faixasLoteVazias,
+  type FaixasLoteDraft,
+} from '@/lib/condominios-faixas-lote';
 
 const MODELOS_CASA = [
   { codigo: 'ALE',  nome: 'ALÊ',  area: '47,0 m²',    suites: 2, banheiros: 1, dimensoes: '3,50 × 12,00 m', preco: 'R$ 288.553,20' },
@@ -162,8 +172,12 @@ export function BookDoEmpreendimentoGerador({
   condominios?: CondominioRow[];
   funis?: FunilLivroOpcao[];
 }) {
+  const [listaCondominios, setListaCondominios] = useState(condominios);
   const [modeloSelecionado, setModeloSelecionado] = useState<string | null>(null);
   const [condominioId, setCondominioId] = useState('');
+  const [faixasLote, setFaixasLote] = useState<FaixasLoteDraft>(faixasLoteVazias);
+  const [salvandoFaixas, setSalvandoFaixas] = useState(false);
+  const [avisoFaixas, setAvisoFaixas] = useState<string | null>(null);
   const [siteUrl, setSiteUrl] = useState('');
   const [imagensCondominio, setImagensCondominio] = useState<[string, string]>(['', '']);
   const [imagensLote, setImagensLote] = useState<[string, string, string]>(['', '', '']);
@@ -172,13 +186,40 @@ export function BookDoEmpreendimentoGerador({
   const [linkBca, setLinkBca] = useState('');
   const [valorTerreno, setValorTerreno] = useState('');
   const [m2Terreno, setM2Terreno] = useState('');
+  const [m2Casa, setM2Casa] = useState('');
+  const [cardNegocioId, setCardNegocioId] = useState('');
   const [loteNegocio, setLoteNegocio] = useState('');
   const [quadraNegocio, setQuadraNegocio] = useState('');
   const [custoObra, setCustoObra] = useState('');
+  const [tipoNegociacao, setTipoNegociacao] = useState('');
+  const [valorCompraParcial, setValorCompraParcial] = useState('');
   const [vgvPretendido, setVgvPretendido] = useState('');
   const [linkComite, setLinkComite] = useState('');
   const [linkMapa, setLinkMapa] = useState('');
   const [recuos, setRecuos] = useState<RecuosLote>(RECUOS_VAZIOS);
+  const [topografiaNegocio, setTopografiaNegocio] = useState('');
+  const [recuosNegocio, setRecuosNegocio] = useState<RecuosLote>(RECUOS_VAZIOS);
+  const [fichaTecnica, setFichaTecnica] = useState<ReservaFichaTecnica>(RESERVA_FICHA_VAZIA);
+  const [posicionamentoNegocio, setPosicionamentoNegocio] = useState({ melhores: '', similares: '', superiores: '' });
+  const [cenariosLivro, setCenariosLivro] = useState<CenariosLivroForm>(cenariosLivroVazios);
+  const [fontesManuais, setFontesManuais] = useState({
+    topografia: false,
+    recuoFrontal: false,
+    recuoFundo: false,
+    recuoLateral: false,
+    suites: false,
+    banheiros: false,
+    vagas: false,
+    area: false,
+    alta: false,
+    media: false,
+    baixa: false,
+    precoMedio: false,
+    valorM2: false,
+    melhores: false,
+    similares: false,
+    superiores: false,
+  });
   const definirLinkBca = useCallback((url: string) => {
     setLinkBca(url.trim());
   }, []);
@@ -188,6 +229,12 @@ export function BookDoEmpreendimentoGerador({
   const definirM2Terreno = useCallback((valor: string) => {
     setM2Terreno(valor.trim());
   }, []);
+  const definirM2Casa = useCallback((valor: string) => {
+    setM2Casa(valor.trim());
+  }, []);
+  const definirCardNegocio = useCallback((id: string) => {
+    setCardNegocioId(id.trim());
+  }, []);
   const definirLote = useCallback((valor: string) => {
     setLoteNegocio(valor.trim());
   }, []);
@@ -196,6 +243,12 @@ export function BookDoEmpreendimentoGerador({
   }, []);
   const definirCustoObra = useCallback((valor: string) => {
     setCustoObra(valor.trim());
+  }, []);
+  const definirTipoNegociacao = useCallback((valor: string) => {
+    setTipoNegociacao(valor.trim());
+  }, []);
+  const definirValorCompraParcial = useCallback((valor: string) => {
+    setValorCompraParcial(valor.trim());
   }, []);
   const definirVgv = useCallback((valor: string) => {
     setVgvPretendido(valor.trim());
@@ -209,22 +262,91 @@ export function BookDoEmpreendimentoGerador({
   const definirRecuos = useCallback((valor: RecuosLote) => {
     setRecuos(valor);
   }, []);
+  const definirTopografia = useCallback((valor: string) => {
+    setTopografiaNegocio(valor.trim());
+  }, []);
+  const definirRecuosNegocio = useCallback((valor: RecuosLote) => {
+    setRecuosNegocio(valor);
+  }, []);
+  const definirFichaTecnica = useCallback((valor: ReservaFichaTecnica) => {
+    setFichaTecnica(valor);
+  }, []);
+  const definirPosicionamento = useCallback((valor: { melhores: string; similares: string; superiores: string }) => {
+    setPosicionamentoNegocio(valor);
+  }, []);
+  const definirFontesManuais = useCallback((valor: typeof fontesManuais) => {
+    setFontesManuais(valor);
+  }, []);
+  const definirCenarios = useCallback((valor: CenariosLivroForm) => {
+    setCenariosLivro(valor);
+  }, []);
 
   const modelo = MODELOS_CASA.find((m) => m.codigo === modeloSelecionado);
-  const condominio = condominios.find((item) => item.id === condominioId) ?? null;
+  useEffect(() => {
+    setListaCondominios(condominios);
+  }, [condominios]);
+
+  const listaCondominiosRef = useRef(listaCondominios);
+  listaCondominiosRef.current = listaCondominios;
+
+  useEffect(() => {
+    const row = listaCondominiosRef.current.find((item) => item.id === condominioId);
+    setFaixasLote(faixasLoteDraftFromRow(row));
+    setAvisoFaixas(null);
+  }, [condominioId]);
+
+  const condominio = listaCondominios.find((item) => item.id === condominioId) ?? null;
 
   function selecionarCondominio(id: string) {
     setCondominioId(id);
-    const escolhido = condominios.find((item) => item.id === id);
+    const escolhido = listaCondominios.find((item) => item.id === id);
     const site = escolhido?.site_url;
     setSiteUrl(typeof site === 'string' ? site.trim() : '');
     if (id !== condominioId) setImagensCondominio(['', '']);
+  }
+
+  function patchCadastroCondominio() {
+    const site = normalizarSiteCondominio(siteUrl);
+    return {
+      ...faixasLotePatchFromDraft(faixasLote),
+      site_url: site,
+    };
+  }
+
+  async function salvarFaixasNoCadastro() {
+    if (!condominioId || salvandoFaixas) return;
+    setSalvandoFaixas(true);
+    setErro(null);
+    setAvisoFaixas(null);
+    const patch = patchCadastroCondominio();
+    const res = await atualizarCondominio(condominioId, patch);
+    setSalvandoFaixas(false);
+    if (!res.ok) {
+      setErro(res.error);
+      return;
+    }
+    setSiteUrl(patch.site_url ?? '');
+    setListaCondominios((atual) => atual.map((item) => (
+      item.id === condominioId ? { ...item, ...patch } : item
+    )));
+    setAvisoFaixas('Salvo no cadastro do condomínio.');
   }
 
   async function handleGerar(formato: 'pdf' | 'pptx') {
     if (!modeloSelecionado || !condominioId || gerando) return;
     setGerando(formato);
     setErro(null);
+    const patchCadastro = patchCadastroCondominio();
+    const faixasSalvas = await atualizarCondominio(condominioId, patchCadastro);
+    if (!faixasSalvas.ok) {
+      setGerando(null);
+      setErro(faixasSalvas.error);
+      return;
+    }
+    setSiteUrl(patchCadastro.site_url ?? '');
+    setListaCondominios((atual) => atual.map((item) => (
+      item.id === condominioId ? { ...item, ...patchCadastro } : item
+    )));
     try {
       const site = siteUrl.trim();
       let conteudoSite: unknown;
@@ -251,13 +373,17 @@ export function BookDoEmpreendimentoGerador({
         body: JSON.stringify({
           casa_codigo: modeloSelecionado,
           condominio_id: condominioId,
+          kanban_card_id: cardNegocioId || undefined,
           conteudo_site: conteudoSite,
           imagens_lote: imagensLote,
           link_bca: linkBca || undefined,
           valor_terreno: valorTerreno || undefined,
           m2_terreno: m2Terreno || undefined,
+          m2_casa: m2Casa || undefined,
           lote: loteNegocio || undefined,
           quadra: quadraNegocio || undefined,
+          tipo_aquisicao_terreno: tipoNegociacao || undefined,
+          valor_compra_parcial: valorCompraParcial || undefined,
           custo_obra: custoObra || undefined,
           vgv_pretendido: vgvPretendido || undefined,
           link_apresentacao_comite: linkComite || undefined,
@@ -266,6 +392,44 @@ export function BookDoEmpreendimentoGerador({
           recuo_fundos: recuos.fundos || undefined,
           recuo_lateral_direita: recuos.direita || undefined,
           recuo_lateral_esquerda: recuos.esquerda || undefined,
+          topografia: topografiaNegocio || undefined,
+          recuo_frontal_negocio: recuosNegocio.frontal || undefined,
+          recuo_fundos_negocio: recuosNegocio.fundos || undefined,
+          recuo_lateral_negocio: recuosNegocio.direita || undefined,
+          casa_suites: fichaTecnica.suites || undefined,
+          casa_banheiros: fichaTecnica.banheiros || undefined,
+          casa_vagas: fichaTecnica.vagas || undefined,
+          casa_area: fichaTecnica.area || undefined,
+          mercado_alta: fichaTecnica.alta || undefined,
+          mercado_media: fichaTecnica.media || undefined,
+          mercado_baixa: fichaTecnica.baixa || undefined,
+          mercado_preco_medio: fichaTecnica.precoMedio || undefined,
+          mercado_valor_m2: fichaTecnica.valorM2 || undefined,
+          pos_melhores: posicionamentoNegocio.melhores || undefined,
+          pos_similares: posicionamentoNegocio.similares || undefined,
+          pos_superiores: posicionamentoNegocio.superiores || undefined,
+          manual_topografia: fontesManuais.topografia,
+          manual_recuo_frontal: fontesManuais.recuoFrontal,
+          manual_recuo_fundo: fontesManuais.recuoFundo,
+          manual_recuo_lateral: fontesManuais.recuoLateral,
+          manual_casa_suites: fontesManuais.suites,
+          manual_casa_banheiros: fontesManuais.banheiros,
+          manual_casa_vagas: fontesManuais.vagas,
+          manual_casa_area: fontesManuais.area,
+          manual_mercado_alta: fontesManuais.alta,
+          manual_mercado_media: fontesManuais.media,
+          manual_mercado_baixa: fontesManuais.baixa,
+          manual_mercado_preco_medio: fontesManuais.precoMedio,
+          manual_mercado_valor_m2: fontesManuais.valorM2,
+          manual_pos_melhores: fontesManuais.melhores,
+          manual_pos_similares: fontesManuais.similares,
+          manual_pos_superiores: fontesManuais.superiores,
+          faixas_lote: faixasLote,
+          faixas_lote_manual: faixasLote.faixas_lote_manual,
+          cenarios_manual: cenariosLivro.manual,
+          cenarios_venda: cenariosLivro.venda,
+          cenarios_metro: cenariosLivro.metro,
+          cenarios_mes: cenariosLivro.mes,
           formato,
         }),
       });
@@ -355,7 +519,7 @@ export function BookDoEmpreendimentoGerador({
             searchPlaceholder="Nome, cidade, endereço ou site"
             aria-label="Buscar condomínio"
             triggerClassName="min-h-11 w-full border-[var(--moni-border)] text-[var(--moni-navy-800)]"
-            options={(condominios ?? []).map((item) => {
+            options={listaCondominios.map((item) => {
               const local = [item.cidade, item.estado].filter(Boolean).join(' / ');
               return {
                 value: String(item.id),
@@ -415,6 +579,27 @@ export function BookDoEmpreendimentoGerador({
           <p className="mt-3 text-xs text-stone-400">
             O site pode ser ajustado aqui e entra na leitura das folhas 2 e 3. Sem ele, essas folhas usam nome, cidade e a descrição já cadastrada.
           </p>
+          {condominio ? (
+            <div className="mt-6">
+              <FaixasLoteCondominioCampos
+                draft={faixasLote}
+                disabled={salvandoFaixas}
+                onChange={(patch) => {
+                  setAvisoFaixas(null);
+                  setFaixasLote((atual) => ({ ...atual, ...patch }));
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => { void salvarFaixasNoCadastro(); }}
+                disabled={salvandoFaixas}
+                className="mt-3 flex min-h-11 items-center justify-center rounded-lg bg-[var(--moni-navy-800)] px-5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {salvandoFaixas ? 'Salvando…' : 'Salvar no cadastro'}
+              </button>
+              {avisoFaixas ? <p className="mt-2 text-xs text-[var(--moni-text-secondary)]">{avisoFaixas}</p> : null}
+            </div>
+          ) : null}
         </div>
 
         <DadosNegocioBookSecao
@@ -422,13 +607,23 @@ export function BookDoEmpreendimentoGerador({
           onLinkBca={definirLinkBca}
           onValorTerreno={definirValorTerreno}
           onM2Terreno={definirM2Terreno}
+          onM2Casa={definirM2Casa}
+          onCardId={definirCardNegocio}
           onLote={definirLote}
           onQuadra={definirQuadra}
           onCustoObra={definirCustoObra}
+          onTipoNegociacao={definirTipoNegociacao}
+          onValorCompraParcial={definirValorCompraParcial}
           onVgv={definirVgv}
           onLinkComite={definirLinkComite}
           onLinkMapa={definirLinkMapa}
           onRecuos={definirRecuos}
+          onTopografia={definirTopografia}
+          onRecuosNegocio={definirRecuosNegocio}
+          onFichaTecnica={definirFichaTecnica}
+          onPosicionamento={definirPosicionamento}
+          onFontesManuais={definirFontesManuais}
+          onCenarios={definirCenarios}
         />
 
         <div className="mb-6 rounded-xl border border-[var(--moni-border)] bg-white p-6 shadow-sm">

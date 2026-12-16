@@ -14,6 +14,7 @@ import DatePickerComSemanas from '@/components/DatePickerComSemanas';
 import { registrarLog } from '@/hooks/useAuditLog';
 import { isoWeek, segundaUtcIsoWeekStart } from '@/utils/periodos';
 import { listarAreas } from '@/utils/areasOrder';
+import { dataBrasilia } from '@/lib/carometro/scoring-utils';
 import { listarEscalasCustom, carregarEscalasCustom, salvarNovaEscalaCustom } from '@/utils/escalasCustom';
 
 const LOG = (args: Record<string, unknown>) =>
@@ -2925,8 +2926,9 @@ function PreBoneDayPageContent() {
       alert('Feche todas as Metas Filhas antes de concluir esta meta.');
       return;
     }
+    // objetivos.concluido_em é numérica; a data de conclusão fica em concluido_em_data (dia de Brasília)
     const { error: e } = await supabase.from('objetivos')
-      .update({ status: 'concluido', concluido_em: new Date().toISOString() }).eq('id', id);
+      .update({ status: 'concluido', concluido_em_data: dataBrasilia() }).eq('id', id);
     if (e) { console.error('[ConcluirMeta]', e); return; }
     LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: id, operacao: 'UPDATE', descricao: 'Meta encerrada globalmente' });
     recarregar();

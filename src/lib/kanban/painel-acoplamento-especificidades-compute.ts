@@ -19,6 +19,7 @@ const FASES_TECNICAS_SLUGS = [
   'validacao_acoplamento',
   'aguardando_comite_acoplamento',
   'alteracoes_acoplamento',
+  FASE_SLUGS.ACOPLAMENTO_CAPA_DA_CASA,
 ] as const;
 
 function detStr(d: Record<string, unknown> | null | undefined, key: string): string {

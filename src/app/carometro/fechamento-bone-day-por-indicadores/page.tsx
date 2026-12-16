@@ -161,6 +161,11 @@ function MetaItem({ m, concluida }: { m: MetaSimples; concluida: boolean }) {
             · {m.meta_unidade}
           </span>
         )}
+        {m.semResponsavel && (
+          <span className="moni-tag-atencao" style={{ marginLeft: '6px', verticalAlign: 'middle' }}>
+            sem responsável
+          </span>
+        )}
       </span>
     </li>
   );
@@ -226,7 +231,9 @@ function ListaBlockers({ blockers }: { blockers: BlockerSimples[] }) {
       {blockers.map(b => (
         <li key={b.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
           <span style={{ flexShrink: 0, marginTop: '2px', fontSize: '14px', color: 'var(--moni-status-overdue-text)', fontWeight: 700 }}>•</span>
+          {/* Formato: "Meta Mãe: Blocker" */}
           <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-status-overdue-text)', lineHeight: 1.45 }}>
+            {b.metaDescricao && <span style={{ fontWeight: 600 }}>{b.metaDescricao}: </span>}
             {b.descricao}
           </span>
         </li>
@@ -408,6 +415,19 @@ function TabelaGrupo({
             <tr key={area.id}>
               <td style={{ ...tdStyle, fontWeight: 600, color: 'var(--moni-text-primary)', fontSize: '18px', verticalAlign: 'middle' }}>
                 {area.nome}
+                {area.alertas.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', marginTop: '8px' }}>
+                    {area.alertas.map(alerta => (
+                      <span
+                        key={alerta}
+                        className="moni-tag-atencao"
+                        style={{ whiteSpace: 'normal', textAlign: 'left' }}
+                      >
+                        {alerta}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </td>
               <td style={{ ...tdStyle, verticalAlign: 'middle' }}>
                 <ColunaResultado scores={area.scores} />

@@ -4,7 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { isoWeek, isoWeekYear } from '@/utils/periodos';
 import { useSimulacaoUsuario } from '@/components/carometro/todo/SeletorUsuarioAdmin';
-import { ultimaSextaUtilDoMes, tierPorAtraso, tierFilha } from '@/lib/carometro/scoring-utils';
+import {
+  avaliarMetaMae,
+  resultadoCicloPorSemanas,
+  tierFilha,
+  umaNotaPorDia,
+} from '@/lib/carometro/scoring-utils';
+import type { FotoDiaria } from '@/lib/carometro/scoring-utils';
 
 // ── Tipos de evidência ────────────────────────────────────────────────────────
 
@@ -94,7 +100,11 @@ export type IndicadoresSnapshot = {
   media: number | null;
 };
 
-/** Score acumulado do ciclo (mês corrente) para cada dimensão, calculado a partir de carometro_status_diario */
+/**
+ * Bolinha direita de cada dimensão (mês corrente):
+ * - sirene / engajamento: "Resultado (Boné Day)" — média das semanas do mês (semana = média de segunda a sexta)
+ * - indicadores: projeção de hoje (aberta no prazo vale 100%)
+ */
 export type CicloScores = {
   sirene: number | null;
   engajamento: number | null;
@@ -105,7 +115,7 @@ export type UseMeuCarometroResult = {
   sirene: SireneSnapshot | null;
   engajamento: EngajamentoSnapshot | null;
   indicadores: IndicadoresSnapshot | null;
-  /** Prévia de Indicadores: Atingível=100% no prazo/0% vencida, Recorrente=score semanal */
+  /** Prévia de Indicadores: como se o Boné Day fechasse hoje (concluída = nota por atraso; aberta = 0%) */
   indicadoresPrevia: IndicadoresSnapshot | null;
   diasSirene: DiaStatus[];
   diasEngajamento: DiaStatus[];
@@ -183,11 +193,16 @@ export function useMeuCarometro(): UseMeuCarometroResult {
         areaId   = simAreaId;
         nomeUsuario = simNome;
       } else {
-        const { data: areaPessoa } = await supabase
+        // Uma pessoa pode ter mais de um vínculo (ex.: duas áreas): usa o vínculo ativo mais antigo.
+        // (.maybeSingle() falhava com mais de uma linha e deixava a área vazia.)
+        const { data: areaPessoaRows } = await supabase
           .from('area_pessoas')
           .select('area_id, nome')
           .eq('profile_id', user.id)
-          .maybeSingle();
+          .order('ativo', { ascending: false, nullsFirst: false })
+          .order('criado_em', { ascending: true })
+          .limit(1);
+        const areaPessoa = (areaPessoaRows ?? [])[0] as { area_id?: string | null; nome?: string | null } | undefined;
         areaId      = (areaPessoa?.area_id as string | null) ?? null;
         nomeUsuario = (areaPessoa?.nome    as string | null) ?? null;
       }
@@ -552,8 +567,8 @@ export function useMeuCarometro(): UseMeuCarometroResult {
 
       // ── Indicadores v3: scoring baseado na conclusão da Meta Mãe ────────────
       // Tier por atraso na entrega da Meta Mãe (100/75/50/20/0).
-      // Recorrente: prazo = última sexta útil do mês (ciclo Boné Day).
-      // Projeto: prazo = data_fim da meta.
+      // Recorrente: prazo = dia do Boné Day do mês.
+      // Projeto: prazo = o que a pessoa combinou ao assumir, limitado ao dia do Boné Day.
       // Sem Meta Mãe assumida → 0%.
       {
         const mesAtualInd = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
@@ -561,10 +576,16 @@ export function useMeuCarometro(): UseMeuCarometroResult {
         // 1. Metas Mãe que o usuário assumiu
         const { data: objRespData } = await supabase
           .from('objetivo_responsaveis')
-          .select('objetivo_id, concluido, concluido_em')
+          .select('objetivo_id, concluido, concluido_em, data_fim')
           .eq('profile_id', effectiveProfileId);
 
-        type ObjRespIndRow = { objetivo_id: string; concluido: boolean | null; concluido_em: string | null };
+        type ObjRespIndRow = {
+          objetivo_id: string;
+          concluido: boolean | null;
+          concluido_em: string | null;
+          /** Prazo combinado pela pessoa ao assumir a meta */
+          data_fim: string | null;
+        };
         const objRespRows = (objRespData ?? []) as ObjRespIndRow[];
         const objIds = objRespRows.map(r => r.objetivo_id).filter(Boolean);
 
@@ -578,14 +599,14 @@ export function useMeuCarometro(): UseMeuCarometroResult {
           // 2. Detalhes das Metas Mãe do mês vigente (ativo, relancada, concluido)
           const { data: metasData } = await supabase
             .from('objetivos')
-            .select('id, descricao, tipo, data_fim, status, concluido_em')
+            .select('id, descricao, tipo, data_fim, status, concluido_em_data')
             .in('id', objIds)
             .eq('mes', mesAtualInd)
             .in('status', ['ativo', 'relancada', 'concluido']);
 
           type MetaMaeRow = {
             id: string; descricao: string; tipo: string;
-            data_fim: string | null; status: string; concluido_em: string | null;
+            data_fim: string | null; status: string; concluido_em_data: string | null;
           };
           const metas = (metasData ?? []) as MetaMaeRow[];
 
@@ -600,61 +621,36 @@ export function useMeuCarometro(): UseMeuCarometroResult {
             const anoAtualInd  = hoje.getFullYear();
             const mesNumInd    = hoje.getMonth() + 1; // 1-indexed
 
-            // Deadline máximo do ciclo — nenhuma meta pode ultrapassar a última sexta útil
-            const deadlineMaxCiclo = ultimaSextaUtilDoMes(anoAtualInd, mesNumInd);
-
-            const scoresTracking: number[] = []; // bolinha esquerda: 100% enquanto no prazo
-            const scoresPrevia:   number[] = []; // bolinha direita:  0% para toda aberta
+            const scoresTracking: number[] = []; // bolinha direita (projeção): aberta vale 100% enquanto no prazo
+            const scoresPrevia:   number[] = []; // bolinha esquerda (prévia hoje): toda aberta vale 0%
             const porIndicadorTracking: IndicadorItem[] = [];
             const porIndicadorPrevia:   IndicadorItem[] = [];
 
             for (const meta of metas) {
               const resp = objRespMap.get(meta.id);
-              const tipo = (meta.tipo ?? '').toLowerCase();
 
-              // Calcular deadline conforme tipo, sempre capado na última sexta útil do ciclo
-              let deadline: Date;
-              if (tipo === 'recorrente') {
-                deadline = deadlineMaxCiclo;
-              } else {
-                // Atingível-Projeto: usa data_fim da meta, mas nunca além do Boné Day
-                if (!meta.data_fim) {
-                  // Sem prazo definido → 100% tracking / 0% prévia (aberta)
-                  scoresTracking.push(100);
-                  scoresPrevia.push(0);
-                  const item = { nome: meta.descricao, valor: 0, meta: 0, percentual: 100 };
-                  porIndicadorTracking.push(item);
-                  porIndicadorPrevia.push({ ...item, percentual: 0 });
-                  continue;
-                }
-                const dataFimDate = new Date(meta.data_fim + 'T23:59:59');
-                // Trava: deadline não pode ultrapassar o último dia útil do ciclo
-                deadline = dataFimDate > deadlineMaxCiclo ? deadlineMaxCiclo : dataFimDate;
-              }
+              // Regra única (mesma do snapshot diário e do Fechamento Boné Day):
+              // - prazo: recorrente ou sem data → dia do Boné Day do mês;
+              //          projeto → prazo combinado pela pessoa, nunca além do dia do Boné Day
+              // - concluída: tier por atraso (100/75/50/20), igual nas duas bolinhas
+              // - aberta: projeção 100% no prazo / 0% vencida; prévia sempre 0%
+              const avaliacao = avaliarMetaMae({
+                tipo: meta.tipo,
+                data_fim: meta.data_fim,
+                data_fim_responsavel: resp?.data_fim ?? null,
+                status: meta.status,
+                concluido: resp?.concluido,
+                // Fallback: meta encerrada globalmente guarda a data em objetivos.concluido_em_data
+                concluido_em: resp?.concluido_em ?? meta.concluido_em_data ?? null,
+                ano: anoAtualInd,
+                mes: mesNumInd,
+                hoje,
+              });
 
-              // Fallback: cobre dados históricos onde apenas objetivos.status foi atualizado
-              const isConcluido = resp?.concluido === true || meta.status === 'concluido';
-              const concluidoEm = resp?.concluido_em ?? null;
-
-              let scoreTracking: number;
-              let scorePrevia: number;
-
-              if (isConcluido && concluidoEm) {
-                // Meta concluída: mesmo tier para ambos (entrega real avaliada)
-                scoreTracking = tierPorAtraso(concluidoEm, deadline);
-                scorePrevia   = scoreTracking;
-              } else {
-                // Meta aberta:
-                // tracking = 100% se ainda no prazo, 0% se vencida
-                scoreTracking = hoje <= deadline ? 100 : 0;
-                // prévia = sempre 0% (não entregou = não pontua no Boné Day)
-                scorePrevia = 0;
-              }
-
-              scoresTracking.push(scoreTracking);
-              scoresPrevia.push(scorePrevia);
-              porIndicadorTracking.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: scoreTracking });
-              porIndicadorPrevia.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: scorePrevia });
+              scoresTracking.push(avaliacao.score);
+              scoresPrevia.push(avaliacao.previa);
+              porIndicadorTracking.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: avaliacao.score });
+              porIndicadorPrevia.push({ nome: meta.descricao, valor: 0, meta: 0, percentual: avaliacao.previa });
             }
 
             const avg = (arr: number[]) => arr.length > 0
@@ -666,7 +662,7 @@ export function useMeuCarometro(): UseMeuCarometroResult {
             // Sem distinção semanal neste modelo — anterior = atual
             indicadoresAtual    = { porIndicador: porIndicadorTracking, media: mediaTracking };
             indicadoresAnterior = { porIndicador: porIndicadorTracking, media: mediaTracking };
-            // Prévia (bolinha direita): open metas = 0%
+            // Prévia hoje (bolinha esquerda): metas abertas = 0% — é o número do Fechamento
             indicadoresPreviaLocal = { porIndicador: porIndicadorPrevia, media: mediaPrevia };
             setIndicadoresPrevia({ porIndicador: porIndicadorPrevia, media: mediaPrevia });
           }
@@ -754,74 +750,52 @@ export function useMeuCarometro(): UseMeuCarometroResult {
         });
       }
 
-      // ── Score do ciclo (mês corrente) — média dos snapshots do mês ──────────
-      // Início do mês corrente para buscar todos os snapshots salvos
+      // ── Score do ciclo (mês corrente) ────────────────────────────────────────
+      // Sirene / Engajamento — "Resultado (Boné Day)": média das semanas do mês, em que
+      // cada semana vale a média dos dias de segunda a sexta (a carinha da semana).
+      // É a mesma conta do Fechamento Boné Day (resultadoCicloPorSemanas).
       const cicloInicio = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-01`;
       const { data: cicloSnaps } = await supabase
         .from('carometro_status_diario')
-        .select('data, sirene, engajamento, indicadores, indicadores_previa')
+        .select('data, area_id, criado_em, sirene, engajamento')
         .eq('profile_id', effectiveProfileId)
         .gte('data', cicloInicio)
         .lte('data', hojeStr);
 
       type SnapCicloRow = {
         data: string;
+        area_id: string | null;
+        criado_em: string | null;
         sirene: unknown;
         engajamento: unknown;
-        indicadores: unknown;
-        indicadores_previa: unknown;
       };
       const cicloRows = (cicloSnaps ?? []) as SnapCicloRow[];
 
-      // hasTodaySnap mantido para compatibilidade (não mais usado no cálculo do ciclo)
-      const hasTodaySnap = cicloRows.some(r => r.data === hojeStr);
-      void hasTodaySnap; // evita warning de unused variable
-
-      function mediaScoresCiclo(
-        key: 'sirene' | 'engajamento' | 'indicadores',
-        currentWeekScore: number | null,
-        // Para indicadores: lê da coluna indicadores_previa (score real "se fechasse hoje")
-        altKey?: 'indicadores_previa',
-      ): number | null {
-        // Agrupa dias históricos por semana ISO (exclui hoje — usa live currentWeekScore).
-        // A bolinha direita = média das SEMANAS, não dos dias individuais.
-        const semanaAtualISO = isoWeek(hoje);
-        const weekMap = new Map<number, number[]>();
-        for (const r of cicloRows) {
-          if (r.data === hojeStr) continue;
-          const weekNum = isoWeek(new Date(r.data + 'T12:00:00'));
-          if (weekNum === semanaAtualISO) continue; // semana atual via currentWeekScore
-          // Para indicadores: prefere indicadores_previa; fallback em indicadores (dados antigos)
-          const blob = altKey
-            ? ((r[altKey] as Record<string, unknown> | null) ?? (r[key] as Record<string, unknown> | null))
-            : (r[key] as Record<string, unknown> | null);
-          const v = typeof blob?.score === 'number'
-            ? (blob.score as number)
-            : (typeof blob?.media === 'number' ? (blob.media as number) : null);
-          if (v !== null) {
-            if (!weekMap.has(weekNum)) weekMap.set(weekNum, []);
-            weekMap.get(weekNum)!.push(v);
-          }
-        }
-        // Média de cada semana histórica
-        const weeklyAvgs: number[] = [];
-        for (const [, scores] of weekMap)
-          weeklyAvgs.push(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length));
-        // Adiciona semana atual (running average)
-        if (currentWeekScore !== null) weeklyAvgs.push(currentWeekScore);
-        if (weeklyAvgs.length === 0) return null;
-        return Math.round(weeklyAvgs.reduce((a, b) => a + b, 0) / weeklyAvgs.length);
+      function resultadoCiclo(key: 'sirene' | 'engajamento', notaHoje: number | null): number | null {
+        // Dias anteriores vêm das fotos gravadas; hoje usa a nota ao vivo.
+        const fotos: FotoDiaria[] = cicloRows
+          .filter(r => r.data !== hojeStr)
+          .map(r => {
+            const v = (r[key] as Record<string, unknown> | null)?.score;
+            return {
+              data: r.data,
+              area_id: r.area_id,
+              criado_em: r.criado_em,
+              valor: typeof v === 'number' ? v : null,
+            };
+          });
+        const dias = umaNotaPorDia(fotos, areaId);
+        if (notaHoje !== null) dias.push({ data: hojeStr, valor: notaHoje });
+        return resultadoCicloPorSemanas(dias);
       }
 
-      // indScore para bolinha direita (Boné Day) usa score de TRACKING
-      // (100% enquanto no prazo, cai conforme deadlines passam sem conclusão).
-      // Converge com a Prévia (esquerda) ao final do ciclo quando todos os prazos chegam.
-      const indTrackingScore = semAnteriorNaMes ? indicadoresAnterior.media : indicadoresAtual.media;
+      // Indicadores — bolinha direita = projeção de hoje: concluída vale a nota por atraso,
+      // aberta vale 100% enquanto no prazo e 0% depois. Não mistura semanas passadas.
+      // Iguala-se à Prévia (esquerda) quando tudo está concluído ou os prazos passam.
       const cicloScores: CicloScores = {
-        sirene:      mediaScoresCiclo('sirene',      sireneWeeklyScore),
-        engajamento: mediaScoresCiclo('engajamento', engWeeklyScore),
-        // Indicadores: lê histórico de indicadores (tracking) + contribuição da semana atual
-        indicadores: mediaScoresCiclo('indicadores', indTrackingScore),
+        sirene:      resultadoCiclo('sirene',      sireneScore),
+        engajamento: resultadoCiclo('engajamento', engajamentoRuntime.score),
+        indicadores: indicadoresAtual.media,
       };
 
       // Bolinhas esquerdas: score SEMANAL (média Mon–hoje), não só o valor de hoje.

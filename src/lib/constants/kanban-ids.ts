@@ -336,6 +336,8 @@ export const FASE_SLUGS = {
   ACOPLAMENTO_AGUARDANDO_ALTERACAO_GBOX: 'aguardando_alteracao_gbox',
   /** Funil Acoplamento — Alterações do Acoplamento. */
   ACOPLAMENTO_ALTERACOES: 'alteracoes_acoplamento',
+  /** Funil Acoplamento — logo após Alterações do Acoplamento. */
+  ACOPLAMENTO_CAPA_DA_CASA: 'capa_da_casa',
   /** Funil Acoplamento — entre Validação e Alterações. */
   ACOPLAMENTO_AGUARDANDO_COMITE: 'aguardando_comite_acoplamento',
   APROVACAO_PREFEITURA: 'aprovacao_prefeitura',
