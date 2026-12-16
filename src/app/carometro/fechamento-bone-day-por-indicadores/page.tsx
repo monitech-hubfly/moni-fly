@@ -231,7 +231,9 @@ function ListaBlockers({ blockers }: { blockers: BlockerSimples[] }) {
       {blockers.map(b => (
         <li key={b.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
           <span style={{ flexShrink: 0, marginTop: '2px', fontSize: '14px', color: 'var(--moni-status-overdue-text)', fontWeight: 700 }}>•</span>
+          {/* Formato: "Meta Mãe: Blocker" */}
           <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-status-overdue-text)', lineHeight: 1.45 }}>
+            {b.metaDescricao && <span style={{ fontWeight: 600 }}>{b.metaDescricao}: </span>}
             {b.descricao}
           </span>
         </li>

@@ -120,14 +120,13 @@ function BlockersTodoList({ blockers }: { blockers: BlockerTodo[] }) {
   return (
     <div className="flex flex-col gap-2">
       {blockers.map(b => (
-        <div key={b.id} className="flex flex-col gap-0.5">
-          {b.metaDescricao && (
-            <p className="text-xs text-red-500 font-semibold truncate">{b.metaDescricao}</p>
-          )}
-          <div className="flex items-start gap-1.5">
-            <span className="text-red-400 flex-shrink-0 mt-0.5 text-xs">•</span>
-            <span className="text-sm text-red-700 leading-snug">{b.descricao}</span>
-          </div>
+        <div key={b.id} className="flex items-start gap-1.5">
+          <span className="text-red-400 flex-shrink-0 mt-0.5 text-xs">•</span>
+          {/* Formato: "Meta Mãe: Blocker" */}
+          <span className="text-sm text-red-700 leading-snug">
+            {b.metaDescricao && <span className="font-semibold">{b.metaDescricao}: </span>}
+            {b.descricao}
+          </span>
         </div>
       ))}
     </div>

@@ -25,6 +25,8 @@ export type MetaSimples = {
 export type BlockerSimples = {
   id: string;
   descricao: string;
+  /** Meta Mãe a que o blocker se refere (exibido como "Meta Mãe: Blocker"). */
+  metaDescricao: string | null;
 };
 
 export type AreaRelatorio = {
@@ -194,7 +196,7 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
 
         supabase
           .from('blockers')
-          .select('id, area_id, descricao')
+          .select('id, area_id, descricao, objetivo_id')
           .eq('resolvido', false)
           .gte('criado_em', primeiroDia)
           .lt('criado_em', proxMesInicio),
@@ -238,11 +240,39 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
         }
       }
 
-      type BlockerRow = { id: string; area_id: string; descricao: string };
+      type BlockerRow = { id: string; area_id: string; descricao: string; objetivo_id: string | null };
+      const blockersRows = (blockersRes.data ?? []) as BlockerRow[];
+
+      // Nome da Meta Mãe de cada blocker: aproveita as metas do mês já carregadas e
+      // busca à parte as que são de outro mês.
+      const nomeMeta = new Map<string, string>(
+        ((objRes.data ?? []) as MetaRow[]).map(o => [o.id, o.descricao]),
+      );
+      const metasFaltantes = [
+        ...new Set(
+          blockersRows
+            .map(b => b.objetivo_id)
+            .filter((id): id is string => id !== null && !nomeMeta.has(id)),
+        ),
+      ];
+      if (metasFaltantes.length > 0) {
+        const { data: objExtra } = await supabase
+          .from('objetivos')
+          .select('id, descricao')
+          .in('id', metasFaltantes);
+        for (const o of (objExtra ?? []) as { id: string; descricao: string }[]) {
+          nomeMeta.set(o.id, o.descricao);
+        }
+      }
+
       const blockersPorArea = new Map<string, BlockerSimples[]>();
-      for (const b of (blockersRes.data ?? []) as BlockerRow[]) {
+      for (const b of blockersRows) {
         if (!blockersPorArea.has(b.area_id)) blockersPorArea.set(b.area_id, []);
-        blockersPorArea.get(b.area_id)!.push({ id: b.id, descricao: b.descricao });
+        blockersPorArea.get(b.area_id)!.push({
+          id: b.id,
+          descricao: b.descricao,
+          metaDescricao: b.objetivo_id ? (nomeMeta.get(b.objetivo_id) ?? null) : null,
+        });
       }
 
       type FechRow = { area_id: string; id: string; comentario: string | null };
