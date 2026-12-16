@@ -207,7 +207,7 @@ function chipOperacoesParalela(
 /**
  * Funil Loteadores — 5 bolinhas:
  * 1 Acoplamento (Fase 13 / Acoplamento + Gbox)
- * 2 Pré Obra e Obra (Passagem IMOB)
+ * 2 Pré Obra e Obra (filho já existente; Passagem IMOB não abre mais este funil)
  * 3 Jurídico
  * 4–5 placeholders até mapear as esteiras.
  */
@@ -563,13 +563,7 @@ export function montarChipsParalelas(
 
   if (ehLoteadores) {
     chips.push(...montarChipsLoteadoresParalelas(input, opts));
-    pushChipPreObraObra(
-      chips,
-      input,
-      slug === FASE_SLUGS.PASSAGEM_WAYSERS_MONI_INC ||
-        slug === FASE_SLUGS.LOTEADORES_PASSAGEM_WAYSERS,
-      opts,
-    );
+    pushChipPreObraObra(chips, input, false, opts);
     return chips;
   }
 
