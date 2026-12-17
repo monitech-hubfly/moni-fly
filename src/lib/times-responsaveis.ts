@@ -112,11 +112,12 @@ export const HDM_RESPONSAVEIS: Record<HdmTime, { nome: string; email: string }[]
     { nome: 'Bruna Scarpeli', email: 'bruna.scarpeli@moni.casa' },
     { nome: 'Alef Lopes', email: 'alef.lopes@moni.casa' },
     { nome: 'Gabriela Dias', email: 'gabriela.dias@moni.casa' },
+    { nome: 'Thais Petri', email: 'thais.petri@moni.casa' },
+    { nome: 'Letícia Ipolito', email: 'leticia.ipolito@moni.casa' },
   ],
   Produto: [
     { nome: 'Vinícius França', email: 'vinicius.fr@moni.casa' },
     { nome: 'Fábio Siano', email: 'fabio.siano@moni.casa' },
-    { nome: 'Thais Petri', email: 'thais.petri@moni.casa' },
   ],
   'Executivo Local': [{ nome: 'Larissa Lima', email: 'larissa.lima@moni.casa' }],
 };

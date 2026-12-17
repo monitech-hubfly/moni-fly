@@ -570,13 +570,14 @@ export const FASE_SLUGS = {
   CARE_ARQUIVADO: 'care_arquivado',
 
   // Funil Modelo Virtual (KANBAN_IDS.HDM_MODELO_VIRTUAL) — fluxo ordem 1–10
+  // Nomes e SLA ficam em kanban_fases (migration 702). Aqui só o slug.
   MV_MODELAGEM_CASA: 'mv_modelagem_casa',
   MV_MODELAGEM_INFRA: 'mv_modelagem_infra',
-  /** Fase de espera externa — aguardando projeto da Boss Panel (~3 semanas) */
+  /** Aguardar projeto Boss Panel — sem SLA */
   MV_AGUARDAR_BOSS: 'mv_aguardar_boss',
-  /** Compatibilização estrutural com Boss Panel — pode repetir N vezes */
+  /** Compatibilização Moní x Boss Panel */
   MV_COMPAT_ESTRUTURA: 'mv_compat_estrutura',
-  /** Compatibilização de infra com Mtechne — pode repetir N vezes */
+  /** Compatibilização da Infra com a estrutura aprovada */
   MV_COMPAT_INFRA: 'mv_compat_infra',
   /** Docs: esquadrias, LightWall, cimentícia, revestimento ext., brises */
   MV_DOC_FASE1: 'mv_doc_fase1',

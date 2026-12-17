@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { KANBAN_IDS } from '@/lib/constants/kanban-ids';
+import { HDM_RESPONSAVEIS } from '@/lib/times-responsaveis';
 import { upsertFaseChecklistResposta } from '@/lib/actions/card-actions';
 import { UsuarioChecklistSelect } from '@/components/kanban-shared/UsuarioChecklistSelect';
 import {
@@ -23,10 +25,12 @@ type Props = {
   /** Funil Step One: nome em `rede_franqueados` quando não há profile vinculado. */
   nomeFranqueadoRede?: string | null;
   /** Lista enriquecida do modal (catálogo Moní + profiles). */
-  opcoes?: { id: string; nome: string }[];
+  opcoes?: { id: string; nome: string; email?: string | null }[];
   readOnly?: boolean;
   onChange?: (userId: string, nome?: string | null) => void;
 };
+
+const EMAILS_TIME_MODELO_VIRTUAL = HDM_RESPONSAVEIS['Modelo Virtual'].map((pessoa) => pessoa.email);
 
 function normalizarValorUsuario(valor: string | null | undefined): string {
   const v = String(valor ?? '').trim();
@@ -129,7 +133,8 @@ export function ResponsavelFaseSidebar({
       }
 
       const syncKey = `${cardId}:${faseId}`;
-      if (!valorAtual && syncFeitoRef.current !== syncKey) {
+      const semPadrao = String(kanbanId ?? '').trim() === KANBAN_IDS.HDM_MODELO_VIRTUAL;
+      if (!valorAtual && !semPadrao && syncFeitoRef.current !== syncKey) {
         syncFeitoRef.current = syncKey;
         const herdado = await buscarValorResponsavelFaseAnterior(supabase, cardId, faseId);
         if (herdado && isValorUsuarioUuid(herdado)) {
@@ -213,13 +218,16 @@ export function ResponsavelFaseSidebar({
     );
   }
 
+  const modeloVirtual = String(kanbanId ?? '').trim() === KANBAN_IDS.HDM_MODELO_VIRTUAL;
+
   return (
     <>
       <UsuarioChecklistSelect
         label=""
         value={valor}
         salvando={salvando}
-        opcoes={opcoes}
+        opcoes={modeloVirtual ? undefined : opcoes}
+        emailsPermitidos={modeloVirtual ? EMAILS_TIME_MODELO_VIRTUAL : null}
         placeholder="Selecione o responsável…"
         selectedLabelOverride={!valor && nomeRede ? nomeRede : undefined}
         menuPortal
