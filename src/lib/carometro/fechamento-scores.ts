@@ -50,6 +50,17 @@ export type ScoresFechamentoArea = {
   nota: string | null;
 };
 
+/** Nota de uma pessoa dentro de uma área — as parcelas que formam a nota da área. */
+export type ScoresFechamentoPessoa = {
+  profile_id: string;
+  /** Pessoa ativa da área. ENG e SIR só contam para quem é da área. */
+  membro: boolean;
+  sirene: number | null;
+  engajamento: number | null;
+  /** null = não entra na média de IND desta área (as Metas Mães dela estão em outra área). */
+  indicadores: number | null;
+};
+
 type FotoRow = {
   area_id: string;
   profile_id: string;
@@ -208,9 +219,12 @@ function calcularAreaVigente(opts: {
   metasDaArea: MetaRow[];
   respPorMeta: Map<string, RespRow[]>;
   pessoasComMetaNoMes: Set<string>;
-}): ScoresFechamentoArea {
+}): { area: ScoresFechamentoArea; pessoas: ScoresFechamentoPessoa[] } {
   const { areaId, mes, membros, fotosPorPessoa, metasDaArea, respPorMeta, pessoasComMetaNoMes } = opts;
   const [ano, mesNum] = mes.split('-').map(Number);
+
+  // Parcelas por pessoa (o Histórico do Boné Day mostra de onde vem a nota da área)
+  const porPessoa = new Map<string, ScoresFechamentoPessoa>();
 
   // ENG / SIR — "Resultado (Boné Day)" de cada pessoa ativa da área (mesma conta do
   // Meu Carômetro: semana = média de segunda a sexta; mês = média das semanas) → média da área
@@ -227,6 +241,13 @@ function calcularAreaVigente(opts: {
     );
     if (eng !== null) engPessoas.push(eng);
     if (sir !== null) sirPessoas.push(sir);
+    porPessoa.set(profileId, {
+      profile_id: profileId,
+      membro: true,
+      sirene: sir,
+      engajamento: eng,
+      indicadores: null,
+    });
   }
   const engajamento = media(engPessoas);
   const sirene = media(sirPessoas);
@@ -257,56 +278,56 @@ function calcularAreaVigente(opts: {
   }
 
   const indPessoas: number[] = [];
-  for (const scores of scoresPorPessoa.values()) {
+  for (const [profileId, scores] of scoresPorPessoa) {
     const m = media(scores);
-    if (m !== null) indPessoas.push(m);
+    if (m === null) continue;
+    indPessoas.push(m);
+    const pessoa = porPessoa.get(profileId);
+    if (pessoa) pessoa.indicadores = m;
+    else {
+      // Responsável por Meta Mãe da área sem ser pessoa ativa dela: conta só no IND
+      porPessoa.set(profileId, {
+        profile_id: profileId,
+        membro: false,
+        sirene: null,
+        engajamento: null,
+        indicadores: m,
+      });
+    }
   }
   // Pessoa ativa da área que não assumiu nenhuma Meta Mãe no mês (em área alguma) → 0%
   for (const profileId of membros) {
-    if (!scoresPorPessoa.has(profileId) && !pessoasComMetaNoMes.has(profileId)) indPessoas.push(0);
+    if (!scoresPorPessoa.has(profileId) && !pessoasComMetaNoMes.has(profileId)) {
+      indPessoas.push(0);
+      const pessoa = porPessoa.get(profileId);
+      if (pessoa) pessoa.indicadores = 0;
+    }
   }
 
   return {
-    indicadores: media(indPessoas),
-    engajamento,
-    sirene,
-    metasSemResponsavel: metasSemResponsavelIds.length,
-    metasSemResponsavelIds,
-    semMembros: membros.length === 0,
-    nota: null,
+    area: {
+      indicadores: media(indPessoas),
+      engajamento,
+      sirene,
+      metasSemResponsavel: metasSemResponsavelIds.length,
+      metasSemResponsavelIds,
+      semMembros: membros.length === 0,
+      nota: null,
+    },
+    pessoas: [...porPessoa.values()],
   };
 }
 
-/**
- * Scores de fechamento do mês para todas as áreas (ou só `areaId`, quando informado).
- * `db` deve enxergar todos os registros (service role) — o resultado é agregado por área.
- */
-export async function calcularScoresFechamento(
-  db: SupabaseClient,
-  mes: string,
-  areaId?: string | null,
-): Promise<Record<string, ScoresFechamentoArea>> {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error('mes inválido (use YYYY-MM)');
+/** Dados do mês já agrupados para o cálculo vigente (uma leitura serve a todas as áreas). */
+type BaseVigente = {
+  membrosPorArea: Map<string, Set<string>>;
+  fotosPorPessoa: Map<string, FotoRow[]>;
+  metasPorArea: Map<string, MetaRow[]>;
+  respPorMeta: Map<string, RespRow[]>;
+  pessoasComMetaNoMes: Set<string>;
+};
 
-  const { data: areasData, error: areasErr } = await db.from('areas').select('id');
-  if (areasErr) throw new Error(`areas: ${areasErr.message}`);
-  const areaIds = ((areasData ?? []) as { id: string }[])
-    .map(a => a.id)
-    .filter(id => !areaId || id === areaId);
-
-  const fotos = await carregarFotosDoMes(db, mes);
-  const resultado: Record<string, ScoresFechamentoArea> = {};
-
-  if (mes < MES_INICIO_REGRA_METAS) {
-    const fotosPorArea = new Map<string, FotoRow[]>();
-    for (const f of fotos) {
-      if (!fotosPorArea.has(f.area_id)) fotosPorArea.set(f.area_id, []);
-      fotosPorArea.get(f.area_id)!.push(f);
-    }
-    for (const id of areaIds) resultado[id] = calcularAreaLegado(fotosPorArea.get(id) ?? [], mes);
-    return resultado;
-  }
-
+async function carregarBaseVigente(db: SupabaseClient, mes: string, fotos: FotoRow[]): Promise<BaseVigente> {
   const [membrosRes, metasRes] = await Promise.all([
     db.from('area_pessoas').select('area_id, profile_id').eq('ativo', true).not('profile_id', 'is', null),
     db
@@ -348,16 +369,72 @@ export async function calcularScoresFechamento(
     pessoasComMetaNoMes.add(r.profile_id);
   }
 
-  for (const id of areaIds) {
-    resultado[id] = calcularAreaVigente({
-      areaId: id,
-      mes,
-      membros: [...(membrosPorArea.get(id) ?? [])],
-      fotosPorPessoa,
-      metasDaArea: metasPorArea.get(id) ?? [],
-      respPorMeta,
-      pessoasComMetaNoMes,
-    });
+  return { membrosPorArea, fotosPorPessoa, metasPorArea, respPorMeta, pessoasComMetaNoMes };
+}
+
+function calcularAreaDaBase(base: BaseVigente, mes: string, areaId: string) {
+  return calcularAreaVigente({
+    areaId,
+    mes,
+    membros: [...(base.membrosPorArea.get(areaId) ?? [])],
+    fotosPorPessoa: base.fotosPorPessoa,
+    metasDaArea: base.metasPorArea.get(areaId) ?? [],
+    respPorMeta: base.respPorMeta,
+    pessoasComMetaNoMes: base.pessoasComMetaNoMes,
+  });
+}
+
+/**
+ * Scores de fechamento do mês para todas as áreas (ou só `areaId`, quando informado).
+ * `db` deve enxergar todos os registros (service role) — o resultado é agregado por área.
+ */
+export async function calcularScoresFechamento(
+  db: SupabaseClient,
+  mes: string,
+  areaId?: string | null,
+): Promise<Record<string, ScoresFechamentoArea>> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error('mes inválido (use YYYY-MM)');
+
+  const { data: areasData, error: areasErr } = await db.from('areas').select('id');
+  if (areasErr) throw new Error(`areas: ${areasErr.message}`);
+  const areaIds = ((areasData ?? []) as { id: string }[])
+    .map(a => a.id)
+    .filter(id => !areaId || id === areaId);
+
+  const fotos = await carregarFotosDoMes(db, mes);
+  const resultado: Record<string, ScoresFechamentoArea> = {};
+
+  if (mes < MES_INICIO_REGRA_METAS) {
+    const fotosPorArea = new Map<string, FotoRow[]>();
+    for (const f of fotos) {
+      if (!fotosPorArea.has(f.area_id)) fotosPorArea.set(f.area_id, []);
+      fotosPorArea.get(f.area_id)!.push(f);
+    }
+    for (const id of areaIds) resultado[id] = calcularAreaLegado(fotosPorArea.get(id) ?? [], mes);
+    return resultado;
   }
+
+  const base = await carregarBaseVigente(db, mes, fotos);
+  for (const id of areaIds) resultado[id] = calcularAreaDaBase(base, mes, id).area;
   return resultado;
+}
+
+/**
+ * Nota de uma área no mês junto com a nota de cada pessoa que a forma — mesmo cálculo
+ * de `calcularScoresFechamento` (regra vigente, mês >= 2026-11).
+ * Usado pelo Histórico do Boné Day; traz notas individuais, então só deve ser exposto
+ * a quem pode vê-las.
+ */
+export async function calcularScoresFechamentoPorPessoa(
+  db: SupabaseClient,
+  mes: string,
+  areaId: string,
+): Promise<{ area: ScoresFechamentoArea; pessoas: ScoresFechamentoPessoa[] }> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error('mes inválido (use YYYY-MM)');
+  if (mes < MES_INICIO_REGRA_METAS) {
+    throw new Error(`Notas por pessoa disponíveis a partir de ${MES_INICIO_REGRA_METAS}`);
+  }
+  const fotos = await carregarFotosDoMes(db, mes);
+  const base = await carregarBaseVigente(db, mes, fotos);
+  return calcularAreaDaBase(base, mes, areaId);
 }
