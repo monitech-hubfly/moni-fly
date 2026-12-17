@@ -16,7 +16,7 @@ export { proximoMes, getMonthLabel, getMonthOptions };
 
 // ── Período do seletor: um mês ("YYYY-MM") ou um fechamento único (id do ciclo) ──
 
-/** Meses do período, em ordem: os do ciclo ou o próprio mês. */
+/** Meses do período, em ordem: os do fechamento único ou o próprio mês. */
 export function mesesDoPeriodo(periodo: string): readonly string[] {
   return cicloFechamentoPorId(periodo)?.meses ?? [periodo];
 }
@@ -37,17 +37,8 @@ export function getPeriodoOptions(): { value: string; label: string }[] {
   return opcoes;
 }
 
-/** Nome curto do mês: "2026-11" → "Nov". */
-export function getMonthShortLabel(mes: string): string {
-  const [y, m] = mes.split('-').map(Number);
-  const raw = new Date(y, m - 1, 1).toLocaleString('pt-BR', { month: 'short' }).replace('.', '');
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 export type GrupoId = 'verde-escuro' | 'verde-claro' | 'amarelo' | 'vermelho';
-
-export type ScoresRelatorio = { indicadores: number | null; engajamento: number | null; sirene: number | null };
 
 export type MetaSimples = {
   id: string;
@@ -55,10 +46,6 @@ export type MetaSimples = {
   is_chave: boolean;
   tipo: string | null;
   meta_unidade: string | null;
-  /** Mês da meta ("YYYY-MM"). */
-  mes: string;
-  /** Não foi entregue no mês e foi relançada para o seguinte. */
-  relancada: boolean;
   /** Meta Mãe sem responsável: listada como não entregue, mesmo se marcada como concluída. */
   semResponsavel?: boolean;
 };
@@ -68,17 +55,12 @@ export type BlockerSimples = {
   descricao: string;
   /** Meta Mãe a que o blocker se refere (exibido como "Meta Mãe: Blocker"). */
   metaDescricao: string | null;
-  /** Mês em que o blocker foi registrado ("YYYY-MM"). */
-  mes: string;
 };
 
 export type AreaRelatorio = {
   id: string;
   nome: string;
-  /** Nota do período selecionado (do mês, ou do ciclo no fechamento único). */
-  scores: ScoresRelatorio;
-  /** Só no fechamento único: a nota de cada mês do ciclo, para referência. */
-  scoresPorMes: { mes: string; scores: ScoresRelatorio }[];
+  scores: { indicadores: number | null; engajamento: number | null; sirene: number | null };
   grupo: GrupoId | 'sem-dados';
   /** Avisos de cadastro que afetam a nota (ex.: metas sem responsável). */
   alertas: string[];
@@ -95,6 +77,14 @@ export type GrupoRelatorio = {
   corFundo: string;
   corTexto: string;
   areas: AreaRelatorio[];
+};
+
+/** Relatório de um mês. No fechamento único há uma seção por mês, uma abaixo da outra. */
+export type SecaoRelatorio = {
+  mes: string;
+  grupos: GrupoRelatorio[];
+  /** Áreas sem dados de Carômetro (score null → não classificáveis nos 4 grupos). */
+  areasSemDados: AreaRelatorio[];
 };
 
 // ── Thresholds — idênticos ao MeuCarometroCard (alinhados em nov/2026) ────────
@@ -193,7 +183,6 @@ export const GRUPOS_CONFIG: { id: GrupoId; label: string; corFundo: string; corT
 type MetaRow = {
   id: string;
   area_id: string;
-  mes: string;
   status: string;
   descricao: string;
   is_chave: boolean | null;
@@ -201,12 +190,161 @@ type MetaRow = {
   meta_unidade: string | null;
 };
 
-function scoresRelatorio(s: ScoresFechamentoArea | undefined): ScoresRelatorio {
-  return {
-    indicadores: s?.indicadores ?? null,
-    engajamento: s?.engajamento ?? null,
-    sirene: s?.sirene ?? null,
-  };
+type AreaBase = { id: string; nome: string };
+
+/** Áreas carregadas de um mês — a unidade que a tela guarda. */
+type AreasDoMes = { mes: string; areas: AreaRelatorio[] };
+
+/**
+ * Relatório de um mês: notas, metas, blockers e comentário de cada área.
+ * É o único caminho de carga — no fechamento único roda uma vez para cada mês, então
+ * os números são sempre os do relatório individual do mês.
+ */
+async function carregarAreasDoMes(
+  supabase: ReturnType<typeof createClient>,
+  mes: string,
+  todasAreas: AreaBase[],
+): Promise<AreaRelatorio[]> {
+  const primeiroDia = `${mes}-01`;
+  const proximo = proximoMes(mes);
+  const proxMesInicio = `${proximo}-01`;
+
+  // Queries em paralelo
+  const [scoresRes, objRes, blockersRes, fechRes] = await Promise.all([
+    // IND / ENG / SIR: cálculo único no servidor (mesmos números para todos os usuários)
+    fetch(`/api/carometro/fechamento-scores?mes=${encodeURIComponent(mes)}`, { cache: 'no-store' }),
+
+    supabase
+      .from('objetivos')
+      .select('id, area_id, status, descricao, is_chave, tipo, meta_unidade')
+      .eq('mes', mes)
+      .in('status', ['ativo', 'concluido', 'relancada', 'arquivado'])
+      .is('objetivo_pai_id', null)
+      .order('is_chave', { ascending: false })
+      .order('ordem', { ascending: true }),
+
+    supabase
+      .from('blockers')
+      .select('id, area_id, descricao, objetivo_id')
+      .eq('resolvido', false)
+      .gte('criado_em', primeiroDia)
+      .lt('criado_em', proxMesInicio),
+
+    supabase.from('bone_day_fechamento').select('area_id, id, comentario').eq('mes', mes),
+  ]);
+
+  const scoresJson = (await scoresRes.json().catch(() => null)) as
+    | { areas?: Record<string, ScoresFechamentoArea>; error?: string }
+    | null;
+  if (!scoresRes.ok || !scoresJson?.areas) {
+    throw new Error(scoresJson?.error ?? 'Não foi possível calcular as notas do fechamento');
+  }
+  const scoresPorArea = scoresJson.areas;
+
+  // Indexar por area_id
+  // Metas que não entram em nenhum relatório do Boné Day ficam fora das listas
+  const metasAll = ((objRes.data ?? []) as MetaRow[]).filter(o => !METAS_FORA_DO_BONE_DAY.has(o.id));
+  // Meta sem responsável é listada como não entregue, mesmo se marcada como concluída
+  const semResponsavel = new Set<string>();
+  for (const s of Object.values(scoresPorArea)) {
+    for (const id of s.metasSemResponsavelIds ?? []) semResponsavel.add(id);
+  }
+  const metasConcPorArea = new Map<string, MetaSimples[]>();
+  const metasAbertoPorArea = new Map<string, MetaSimples[]>();
+  for (const o of metasAll) {
+    const meta: MetaSimples = {
+      id: o.id,
+      descricao: o.descricao,
+      is_chave: Boolean(o.is_chave),
+      tipo: o.tipo,
+      meta_unidade: o.meta_unidade,
+      semResponsavel: semResponsavel.has(o.id),
+    };
+    if (o.status === 'concluido' && !meta.semResponsavel) {
+      if (!metasConcPorArea.has(o.area_id)) metasConcPorArea.set(o.area_id, []);
+      metasConcPorArea.get(o.area_id)!.push(meta);
+    } else if (o.status !== 'arquivado') {
+      if (!metasAbertoPorArea.has(o.area_id)) metasAbertoPorArea.set(o.area_id, []);
+      metasAbertoPorArea.get(o.area_id)!.push(meta);
+    }
+  }
+
+  type BlockerRow = { id: string; area_id: string; descricao: string; objetivo_id: string | null };
+  const blockersRows = (blockersRes.data ?? []) as BlockerRow[];
+
+  // Nome da Meta Mãe de cada blocker: aproveita as metas do mês já carregadas e
+  // busca à parte as que são de outro mês.
+  const nomeMeta = new Map<string, string>(
+    ((objRes.data ?? []) as MetaRow[]).map(o => [o.id, o.descricao]),
+  );
+  const metasFaltantes = [
+    ...new Set(
+      blockersRows
+        .map(b => b.objetivo_id)
+        .filter((id): id is string => id !== null && !nomeMeta.has(id)),
+    ),
+  ];
+  if (metasFaltantes.length > 0) {
+    const { data: objExtra } = await supabase
+      .from('objetivos')
+      .select('id, descricao')
+      .in('id', metasFaltantes);
+    for (const o of (objExtra ?? []) as { id: string; descricao: string }[]) {
+      nomeMeta.set(o.id, o.descricao);
+    }
+  }
+
+  const blockersPorArea = new Map<string, BlockerSimples[]>();
+  for (const b of blockersRows) {
+    if (!blockersPorArea.has(b.area_id)) blockersPorArea.set(b.area_id, []);
+    blockersPorArea.get(b.area_id)!.push({
+      id: b.id,
+      descricao: b.descricao,
+      metaDescricao: b.objetivo_id ? (nomeMeta.get(b.objetivo_id) ?? null) : null,
+    });
+  }
+
+  type FechRow = { area_id: string; id: string; comentario: string | null };
+  const fechPorArea = new Map<string, FechRow>();
+  for (const f of (fechRes.data ?? []) as FechRow[]) {
+    fechPorArea.set(f.area_id, f);
+  }
+
+  // Montar AreaRelatorio por área
+  return todasAreas.map(a => {
+    const s = scoresPorArea[a.id];
+    const scores = {
+      indicadores: s?.indicadores ?? null,
+      engajamento: s?.engajamento ?? null,
+      sirene: s?.sirene ?? null,
+    };
+
+    const fechRec = fechPorArea.get(a.id);
+    let comentario = '';
+    if (fechRec?.comentario) {
+      try {
+        const parsed = JSON.parse(fechRec.comentario);
+        comentario =
+          typeof parsed.comentario_por_indicadores === 'string' ? parsed.comentario_por_indicadores : '';
+      } catch {
+        comentario = '';
+      }
+    }
+
+    const area: AreaRelatorio = {
+      id: a.id,
+      nome: a.nome,
+      scores,
+      grupo: calcularGrupo(scores.indicadores),
+      alertas: alertasDaArea(s),
+      metasConcluidas: metasConcPorArea.get(a.id) ?? [],
+      metasEmAberto: metasAbertoPorArea.get(a.id) ?? [],
+      blockers: blockersPorArea.get(a.id) ?? [],
+      comentario,
+      fechamentoId: fechRec?.id ?? null,
+    };
+    return mes < MES_INICIO_REGRA_METAS ? aplicarAjusteExibicaoLegado(area) : area;
+  });
 }
 
 // ── Hook principal ────────────────────────────────────────────────────────────
@@ -218,11 +356,11 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [areas, setAreas] = useState<AreaRelatorio[]>([]);
+  const [porMes, setPorMes] = useState<AreasDoMes[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Só a carga mais recente pode atualizar a tela (trocar de período no meio de uma carga)
+  // Só a carga mais recente atualiza a tela (trocar de período no meio de uma carga)
   const cargaRef = useRef(0);
 
   const carregar = useCallback(async () => {
@@ -230,178 +368,19 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
     setIsLoading(true);
     setError(null);
     try {
-      const ciclo = cicloFechamentoPorId(mes);
-      const meses = mesesDoPeriodo(mes);
-      const primeiroDia = `${meses[0]}-01`;
-      const proxMesInicio = `${proximoMes(meses[meses.length - 1])}-01`;
-
-      // 1. Todas as áreas ordenadas
+      // Todas as áreas ordenadas
       const areasRes = await (
         listarAreas as (s: unknown, f: string) => Promise<{ data: { id: string; nome: string }[] | null }>
       )(supabase, 'id, nome');
-      const todasAreas = (areasRes.data ?? []) as { id: string; nome: string }[];
+      const todasAreas = (areasRes.data ?? []) as AreaBase[];
 
-      // 2. Queries em paralelo
-      const [scoresRes, objRes, blockersRes, fechRes] = await Promise.all([
-        // IND / ENG / SIR: cálculo único no servidor (mesmos números para todos os usuários).
-        // No fechamento único vem a nota do ciclo e, à parte, a de cada mês.
-        fetch(
-          ciclo
-            ? `/api/carometro/fechamento-scores?ciclo=${encodeURIComponent(ciclo.id)}`
-            : `/api/carometro/fechamento-scores?mes=${encodeURIComponent(mes)}`,
-          { cache: 'no-store' },
-        ),
-
-        supabase
-          .from('objetivos')
-          .select('id, area_id, mes, status, descricao, is_chave, tipo, meta_unidade')
-          .in('mes', [...meses])
-          .in('status', ['ativo', 'concluido', 'relancada', 'arquivado'])
-          .is('objetivo_pai_id', null)
-          .order('is_chave', { ascending: false })
-          .order('ordem', { ascending: true }),
-
-        supabase
-          .from('blockers')
-          .select('id, area_id, descricao, objetivo_id, criado_em')
-          .eq('resolvido', false)
-          .gte('criado_em', primeiroDia)
-          .lt('criado_em', proxMesInicio),
-
-        // O comentário do fechamento único fica em registro próprio (mes = id do ciclo),
-        // separado dos comentários de cada mês
-        supabase.from('bone_day_fechamento').select('area_id, id, comentario').eq('mes', mes),
-      ]);
-
-      const scoresJson = (await scoresRes.json().catch(() => null)) as
-        | {
-            areas?: Record<string, ScoresFechamentoArea>;
-            porMes?: Record<string, Record<string, ScoresFechamentoArea>>;
-            error?: string;
-          }
-        | null;
-      if (!scoresRes.ok || !scoresJson?.areas) {
-        throw new Error(scoresJson?.error ?? 'Não foi possível calcular as notas do fechamento');
-      }
-      const scoresPorArea = scoresJson.areas;
-      const scoresPorMes = scoresJson.porMes ?? {};
-
-      // 3. Indexar por area_id
-      // Metas que não entram em nenhum relatório do Boné Day ficam fora das listas
-      const metasAll = ((objRes.data ?? []) as MetaRow[]).filter(o => !METAS_FORA_DO_BONE_DAY.has(o.id));
-      // Meta sem responsável é listada como não entregue, mesmo se marcada como concluída
-      const semResponsavel = new Set<string>();
-      for (const s of Object.values(scoresPorArea)) {
-        for (const id of s.metasSemResponsavelIds ?? []) semResponsavel.add(id);
-      }
-      const metasConcPorArea = new Map<string, MetaSimples[]>();
-      const metasAbertoPorArea = new Map<string, MetaSimples[]>();
-      for (const o of metasAll) {
-        const meta: MetaSimples = {
-          id: o.id,
-          descricao: o.descricao,
-          is_chave: Boolean(o.is_chave),
-          tipo: o.tipo,
-          meta_unidade: o.meta_unidade,
-          mes: o.mes,
-          relancada: o.status === 'relancada',
-          semResponsavel: semResponsavel.has(o.id),
-        };
-        if (o.status === 'concluido' && !meta.semResponsavel) {
-          if (!metasConcPorArea.has(o.area_id)) metasConcPorArea.set(o.area_id, []);
-          metasConcPorArea.get(o.area_id)!.push(meta);
-        } else if (o.status !== 'arquivado') {
-          if (!metasAbertoPorArea.has(o.area_id)) metasAbertoPorArea.set(o.area_id, []);
-          metasAbertoPorArea.get(o.area_id)!.push(meta);
-        }
-      }
-
-      type BlockerRow = {
-        id: string;
-        area_id: string;
-        descricao: string;
-        objetivo_id: string | null;
-        criado_em: string;
-      };
-      const blockersRows = (blockersRes.data ?? []) as BlockerRow[];
-
-      // Nome da Meta Mãe de cada blocker: aproveita as metas do mês já carregadas e
-      // busca à parte as que são de outro mês.
-      const nomeMeta = new Map<string, string>(
-        ((objRes.data ?? []) as MetaRow[]).map(o => [o.id, o.descricao]),
+      // Um relatório por mês do período (um só, fora do fechamento único)
+      const resultado = await Promise.all(
+        mesesDoPeriodo(mes).map(async m => ({ mes: m, areas: await carregarAreasDoMes(supabase, m, todasAreas) })),
       );
-      const metasFaltantes = [
-        ...new Set(
-          blockersRows
-            .map(b => b.objetivo_id)
-            .filter((id): id is string => id !== null && !nomeMeta.has(id)),
-        ),
-      ];
-      if (metasFaltantes.length > 0) {
-        const { data: objExtra } = await supabase
-          .from('objetivos')
-          .select('id, descricao')
-          .in('id', metasFaltantes);
-        for (const o of (objExtra ?? []) as { id: string; descricao: string }[]) {
-          nomeMeta.set(o.id, o.descricao);
-        }
-      }
-
-      const blockersPorArea = new Map<string, BlockerSimples[]>();
-      for (const b of blockersRows) {
-        if (!blockersPorArea.has(b.area_id)) blockersPorArea.set(b.area_id, []);
-        blockersPorArea.get(b.area_id)!.push({
-          id: b.id,
-          descricao: b.descricao,
-          metaDescricao: b.objetivo_id ? (nomeMeta.get(b.objetivo_id) ?? null) : null,
-          // Mesmo recorte do filtro acima (data do registro, sem converter fuso)
-          mes: String(b.criado_em ?? '').slice(0, 7),
-        });
-      }
-
-      type FechRow = { area_id: string; id: string; comentario: string | null };
-      const fechPorArea = new Map<string, FechRow>();
-      for (const f of (fechRes.data ?? []) as FechRow[]) {
-        fechPorArea.set(f.area_id, f);
-      }
-
-      // 4. Montar AreaRelatorio por área
-      const resultado: AreaRelatorio[] = todasAreas.map(a => {
-        const s = scoresPorArea[a.id];
-        const scores = scoresRelatorio(s);
-
-        const fechRec = fechPorArea.get(a.id);
-        let comentario = '';
-        if (fechRec?.comentario) {
-          try {
-            const parsed = JSON.parse(fechRec.comentario);
-            comentario =
-              typeof parsed.comentario_por_indicadores === 'string' ? parsed.comentario_por_indicadores : '';
-          } catch {
-            comentario = '';
-          }
-        }
-
-        const area: AreaRelatorio = {
-          id: a.id,
-          nome: a.nome,
-          scores,
-          scoresPorMes: ciclo
-            ? meses.map(m => ({ mes: m, scores: scoresRelatorio(scoresPorMes[m]?.[a.id]) }))
-            : [],
-          grupo: calcularGrupo(scores.indicadores),
-          alertas: alertasDaArea(s),
-          metasConcluidas: metasConcPorArea.get(a.id) ?? [],
-          metasEmAberto: metasAbertoPorArea.get(a.id) ?? [],
-          blockers: blockersPorArea.get(a.id) ?? [],
-          comentario,
-          fechamentoId: fechRec?.id ?? null,
-        };
-        return !ciclo && mes < MES_INICIO_REGRA_METAS ? aplicarAjusteExibicaoLegado(area) : area;
-      });
 
       if (carga !== cargaRef.current) return;
-      setAreas(resultado);
+      setPorMes(resultado);
     } catch (e) {
       if (carga !== cargaRef.current) return;
       console.error('[useFechamentoBoneDayPorIndicadores]', e);
@@ -415,11 +394,21 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
     void carregar();
   }, [carregar]);
 
-  // Salva apenas a chave comentario_por_indicadores, preservando o restante do JSON
+  // Salva apenas a chave comentario_por_indicadores, preservando o restante do JSON.
+  // O comentário é sempre do mês da seção (`mesDaArea`), também no fechamento único.
   const salvarComentario = useCallback(
-    async (areaId: string, texto: string) => {
-      const area = areas.find(a => a.id === areaId);
+    async (mesDaArea: string, areaId: string, texto: string) => {
+      const area = porMes.find(p => p.mes === mesDaArea)?.areas.find(a => a.id === areaId);
       if (!area) return;
+
+      const atualizarArea = (dados: Partial<AreaRelatorio>) =>
+        setPorMes(prev =>
+          prev.map(p =>
+            p.mes === mesDaArea
+              ? { ...p, areas: p.areas.map(a => (a.id === areaId ? { ...a, ...dados } : a)) }
+              : p,
+          ),
+        );
 
       let parsed: Record<string, unknown> = {};
       if (area.fechamentoId) {
@@ -444,37 +433,33 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
           .from('bone_day_fechamento')
           .update({ comentario: json, atualizado_em: new Date().toISOString() })
           .eq('id', area.fechamentoId);
-        setAreas(prev => prev.map(a => (a.id === areaId ? { ...a, comentario: texto } : a)));
+        atualizarArea({ comentario: texto });
       } else {
         const { data, error: err } = await supabase
           .from('bone_day_fechamento')
-          .insert({ area_id: areaId, mes, comentario: json, criado_por: effectiveProfileId })
+          .insert({ area_id: areaId, mes: mesDaArea, comentario: json, criado_por: effectiveProfileId })
           .select('id')
           .maybeSingle();
         if (!err && data) {
-          setAreas(prev =>
-            prev.map(a =>
-              a.id === areaId
-                ? { ...a, comentario: texto, fechamentoId: (data as { id: string }).id }
-                : a,
-            ),
-          );
+          atualizarArea({ comentario: texto, fechamentoId: (data as { id: string }).id });
         }
       }
     },
-    [supabase, areas, mes, effectiveProfileId],
+    [supabase, porMes, effectiveProfileId],
   );
 
-  const grupos: GrupoRelatorio[] = useMemo(
-    () => GRUPOS_CONFIG.map(g => ({
-      ...g,
-      areas: ordenarPorIndicador(areas.filter(a => a.grupo === g.id)),
-    })),
-    [areas],
+  const secoes: SecaoRelatorio[] = useMemo(
+    () =>
+      porMes.map(({ mes: mesDaSecao, areas }) => ({
+        mes: mesDaSecao,
+        grupos: GRUPOS_CONFIG.map(g => ({
+          ...g,
+          areas: ordenarPorIndicador(areas.filter(a => a.grupo === g.id)),
+        })),
+        areasSemDados: areas.filter(a => a.grupo === 'sem-dados'),
+      })),
+    [porMes],
   );
 
-  // Áreas sem dados de Carômetro (score null → não classificáveis nos 4 grupos)
-  const areasSemDados = useMemo(() => areas.filter(a => a.grupo === 'sem-dados'), [areas]);
-
-  return { grupos, areasSemDados, mes, setMes, isLoading, error, salvarComentario };
+  return { secoes, mes, setMes, isLoading, error, salvarComentario };
 }
