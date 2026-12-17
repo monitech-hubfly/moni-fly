@@ -8,11 +8,19 @@ import { BoneDayTabs } from '@/components/carometro/BoneDayTabs';
 import {
   useFechamentoBoneDayPorIndicadores,
   getMonthLabel,
-  getMonthOptions,
+  getMonthShortLabel,
+  getPeriodoLabel,
+  getPeriodoOptions,
+  mesesDoPeriodo,
   GRUPOS_CONFIG,
   ehAreaDiretoria,
 } from '@/hooks/useFechamentoBoneDayPorIndicadores';
-import type { AreaRelatorio, MetaSimples, BlockerSimples } from '@/hooks/useFechamentoBoneDayPorIndicadores';
+import type {
+  AreaRelatorio,
+  MetaSimples,
+  BlockerSimples,
+  ScoresRelatorio,
+} from '@/hooks/useFechamentoBoneDayPorIndicadores';
 
 // ── Imagem da carinha por score — thresholds idênticos ao MeuCarometroCard ────
 function getCarinhaImg(score: number | null): string {
@@ -91,35 +99,63 @@ function CartoesResumo({ grupos }: { grupos: { id: string; areas: AreaRelatorio[
 }
 
 // ── Coluna Resultado: 3 carinhas em ordem fixa IND → ENG → SIR (vertical) ────
-function ColunaResultado({ scores }: { scores: AreaRelatorio['scores'] }) {
-  const itens = [
-    { label: 'IND', score: scores.indicadores },
-    { label: 'ENG', score: scores.engajamento },
-    { label: 'SIR', score: scores.sirene },
+// No fechamento único, `porMes` traz a nota de cada mês, mostrada abaixo da nota do ciclo.
+function ColunaResultado({
+  scores,
+  porMes,
+}: {
+  scores: ScoresRelatorio;
+  porMes: AreaRelatorio['scoresPorMes'];
+}) {
+  const itens: { label: string; chave: keyof ScoresRelatorio }[] = [
+    { label: 'IND', chave: 'indicadores' },
+    { label: 'ENG', chave: 'engajamento' },
+    { label: 'SIR', chave: 'sirene' },
   ];
+  const nota = (valor: number | null) => (valor !== null ? `${valor}%` : '—');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {itens.map(({ label, score }) => (
-        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <img
-            src={getCarinhaImg(score)}
-            alt={label}
-            style={{ width: '43px', height: '43px', flexShrink: 0 }}
-          />
-          <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', fontWeight: 500, minWidth: '32px' }}>
-            {label}
-          </span>
-          <span style={{ fontSize: '19px', fontFamily: 'var(--moni-font-sans)', fontWeight: 700, color: getScoreColor(score) }}>
-            {score !== null ? `${score}%` : '—'}
-          </span>
-        </div>
-      ))}
+      {itens.map(({ label, chave }) => {
+        const score = scores[chave];
+        return (
+          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <img
+              src={getCarinhaImg(score)}
+              alt={label}
+              style={{ width: '43px', height: '43px', flexShrink: 0 }}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', fontWeight: 500, minWidth: '32px' }}>
+                  {label}
+                </span>
+                <span style={{ fontSize: '19px', fontFamily: 'var(--moni-font-sans)', fontWeight: 700, color: getScoreColor(score) }}>
+                  {nota(score)}
+                </span>
+              </div>
+              {porMes.length > 0 && (
+                <span style={{ fontSize: '13px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-secondary)', whiteSpace: 'nowrap' }}>
+                  {porMes.map(p => `${getMonthShortLabel(p.mes)} ${nota(p.scores[chave])}`).join(' · ')}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 // ── Item individual de meta ────────────────────────────────────────────────────
-function MetaItem({ m, concluida }: { m: MetaSimples; concluida: boolean }) {
+function MetaItem({
+  m,
+  concluida,
+  marcarRelancada,
+}: {
+  m: MetaSimples;
+  concluida: boolean;
+  marcarRelancada: boolean;
+}) {
   return (
     <li style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
       <span style={{
@@ -166,13 +202,66 @@ function MetaItem({ m, concluida }: { m: MetaSimples; concluida: boolean }) {
             sem responsável
           </span>
         )}
+        {marcarRelancada && m.relancada && (
+          <span className="moni-tag-arquivado" style={{ marginLeft: '6px', verticalAlign: 'middle' }}>
+            relançada
+          </span>
+        )}
       </span>
     </li>
   );
 }
 
+// ── Lista de metas: no fechamento único, separadas por mês ────────────────────
+function ListaMetas({
+  metas,
+  concluidas,
+  meses,
+}: {
+  metas: MetaSimples[];
+  concluidas: boolean;
+  meses: readonly string[];
+}) {
+  if (meses.length <= 1 || metas.length === 0) {
+    return <ListaMetasDoMes metas={metas} concluidas={concluidas} marcarRelancada={false} />;
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {meses.map(mes => {
+        const doMes = metas.filter(m => m.mes === mes);
+        if (doMes.length === 0) return null;
+        return (
+          <div key={mes}>
+            <p style={{
+              margin: '0 0 6px',
+              fontSize: '12px',
+              fontFamily: 'var(--moni-font-sans)',
+              fontWeight: 700,
+              color: 'var(--moni-text-secondary)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+            }}>
+              {getMonthLabel(mes).split(' ')[0]}
+            </p>
+            <ListaMetasDoMes metas={doMes} concluidas={concluidas} marcarRelancada />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Lista de metas com separação Atingível / Recorrente ───────────────────────
-function ListaMetas({ metas, concluidas }: { metas: MetaSimples[]; concluidas: boolean }) {
+function ListaMetasDoMes({
+  metas,
+  concluidas,
+  marcarRelancada,
+}: {
+  metas: MetaSimples[];
+  concluidas: boolean;
+  /** Fechamento único: identifica a meta que ficou de um mês para o outro. */
+  marcarRelancada: boolean;
+}) {
   if (metas.length === 0) {
     return (
       <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', fontStyle: 'italic' }}>—</span>
@@ -203,7 +292,7 @@ function ListaMetas({ metas, concluidas }: { metas: MetaSimples[]; concluidas: b
         <div>
           {temAmbos && subLabel('Atingível')}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {atingiveis.map(m => <MetaItem key={m.id} m={m} concluida={concluidas} />)}
+            {atingiveis.map(m => <MetaItem key={m.id} m={m} concluida={concluidas} marcarRelancada={marcarRelancada} />)}
           </ul>
         </div>
       )}
@@ -211,7 +300,7 @@ function ListaMetas({ metas, concluidas }: { metas: MetaSimples[]; concluidas: b
         <div>
           {temAmbos && subLabel('Recorrente')}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {recorrentes.map(m => <MetaItem key={m.id} m={m} concluida={concluidas} />)}
+            {recorrentes.map(m => <MetaItem key={m.id} m={m} concluida={concluidas} marcarRelancada={marcarRelancada} />)}
           </ul>
         </div>
       )}
@@ -220,7 +309,7 @@ function ListaMetas({ metas, concluidas }: { metas: MetaSimples[]; concluidas: b
 }
 
 // ── Lista de blockers ─────────────────────────────────────────────────────────
-function ListaBlockers({ blockers }: { blockers: BlockerSimples[] }) {
+function ListaBlockers({ blockers, mostrarMes }: { blockers: BlockerSimples[]; mostrarMes: boolean }) {
   if (blockers.length === 0) {
     return (
       <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', fontStyle: 'italic' }}>—</span>
@@ -235,6 +324,11 @@ function ListaBlockers({ blockers }: { blockers: BlockerSimples[] }) {
           <span style={{ fontSize: '16px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-status-overdue-text)', lineHeight: 1.45 }}>
             {b.metaDescricao && <span style={{ fontWeight: 600 }}>{b.metaDescricao}: </span>}
             {b.descricao}
+            {mostrarMes && b.mes && (
+              <span style={{ color: 'var(--moni-text-tertiary)', fontSize: '14px' }}>
+                {' '}· {getMonthShortLabel(b.mes)}
+              </span>
+            )}
           </span>
         </li>
       ))}
@@ -359,17 +453,22 @@ function ComentarioCell({
 // ── Tabela de um grupo ────────────────────────────────────────────────────────
 function TabelaGrupo({
   areas,
+  meses,
   isAdmin,
   onSalvarComentario,
 }: {
   areas: AreaRelatorio[];
+  /** Meses do período selecionado — mais de um no fechamento único. */
+  meses: readonly string[];
   isAdmin: boolean;
   onSalvarComentario: (areaId: string, texto: string) => void;
 }) {
+  const ehCiclo = meses.length > 1;
+
   if (areas.length === 0) {
     return (
       <p style={{ fontSize: '13px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', fontStyle: 'italic', padding: '16px 20px' }}>
-        Nenhuma área neste grupo para o mês selecionado.
+        Nenhuma área neste grupo para o {ehCiclo ? 'período' : 'mês'} selecionado.
       </p>
     );
   }
@@ -403,11 +502,15 @@ function TabelaGrupo({
         <thead>
           <tr>
             <th style={{ ...thStyle, minWidth: '140px' }}>Área</th>
-            <th style={{ ...thStyle, minWidth: '180px' }}>Resultado</th>
+            <th style={{ ...thStyle, minWidth: ehCiclo ? '220px' : '180px' }}>
+              {ehCiclo ? 'Resultado do ciclo' : 'Resultado'}
+            </th>
             <th style={{ ...thStyle, minWidth: '180px' }}>Metas Concluídas</th>
             <th style={{ ...thStyle, minWidth: '180px' }}>Metas em Aberto</th>
             <th style={{ ...thStyle, minWidth: '160px' }}>Blockers</th>
-            <th style={{ ...thStyle, minWidth: '200px' }}>Comentários</th>
+            <th style={{ ...thStyle, minWidth: '200px' }}>
+              {ehCiclo ? 'Comentários do ciclo' : 'Comentários'}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -430,16 +533,16 @@ function TabelaGrupo({
                 )}
               </td>
               <td style={{ ...tdStyle, verticalAlign: 'middle' }}>
-                <ColunaResultado scores={area.scores} />
+                <ColunaResultado scores={area.scores} porMes={area.scoresPorMes} />
               </td>
               <td style={tdStyle}>
-                <ListaMetas metas={area.metasConcluidas} concluidas={true} />
+                <ListaMetas metas={area.metasConcluidas} concluidas={true} meses={meses} />
               </td>
               <td style={tdStyle}>
-                <ListaMetas metas={area.metasEmAberto} concluidas={false} />
+                <ListaMetas metas={area.metasEmAberto} concluidas={false} meses={meses} />
               </td>
               <td style={tdStyle}>
-                <ListaBlockers blockers={area.blockers} />
+                <ListaBlockers blockers={area.blockers} mostrarMes={ehCiclo} />
               </td>
               <td style={tdStyle}>
                 <ComentarioCell
@@ -481,7 +584,10 @@ export default function FechamentoBoneDayPorIndicadoresPage() {
     useFechamentoBoneDayPorIndicadores(effectiveProfileId);
   const [mostrarDiretoria, setMostrarDiretoria] = useState(false);
 
-  const monthOptions = useMemo(() => getMonthOptions(), []);
+  // Meses e, quando houver, o fechamento único (ex.: Novembro + Dezembro)
+  const monthOptions = useMemo(() => getPeriodoOptions(), []);
+  const meses = useMemo(() => mesesDoPeriodo(mes), [mes]);
+  const ehCiclo = meses.length > 1;
   const admin = Boolean(isAdmin);
   const gruposVisiveis = useMemo(
     () => grupos.map(g => ({
@@ -513,7 +619,7 @@ export default function FechamentoBoneDayPorIndicadoresPage() {
               Fechamento Boné Day por Indicadores
             </h1>
             <p style={{ fontSize: '13px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-tertiary)', marginTop: '4px' }}>
-              Áreas agrupadas pela nota de Indicadores do mês
+              Áreas agrupadas pela nota de Indicadores do {ehCiclo ? 'ciclo' : 'mês'}
             </p>
           </div>
 
@@ -572,7 +678,13 @@ export default function FechamentoBoneDayPorIndicadoresPage() {
 
         {/* Rótulo do mês */}
         <p style={{ fontSize: '14px', fontFamily: 'var(--moni-font-sans)', color: 'var(--moni-text-secondary)', marginTop: '-12px' }}>
-          {getMonthLabel(mes)}
+          {getPeriodoLabel(mes)}
+          {ehCiclo && (
+            <span style={{ display: 'block', marginTop: '4px', fontSize: '13px', color: 'var(--moni-text-tertiary)' }}>
+              A nota do ciclo é uma conta só com as Metas Mães e as semanas de todos os meses.
+              Abaixo dela, a nota de cada mês.
+            </span>
+          )}
         </p>
 
         {isLoading ? (
@@ -645,6 +757,7 @@ export default function FechamentoBoneDayPorIndicadoresPage() {
                     {/* Tabela */}
                     <TabelaGrupo
                       areas={areasGrupo}
+                      meses={meses}
                       isAdmin={admin}
                       onSalvarComentario={salvarComentario}
                     />
@@ -697,6 +810,7 @@ export default function FechamentoBoneDayPorIndicadoresPage() {
                   </div>
                   <TabelaGrupo
                     areas={semDadosVisiveis}
+                    meses={meses}
                     isAdmin={admin}
                     onSalvarComentario={salvarComentario}
                   />
