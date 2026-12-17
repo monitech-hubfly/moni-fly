@@ -57,9 +57,12 @@ export type BlockerSimples = {
   metaDescricao: string | null;
 };
 
+/** Resultado de uma área em um mês. No fechamento único há uma linha por mês para cada área. */
 export type AreaRelatorio = {
   id: string;
   nome: string;
+  /** Mês ("YYYY-MM") a que as notas, metas, blockers e comentário se referem. */
+  mes: string;
   scores: { indicadores: number | null; engajamento: number | null; sirene: number | null };
   grupo: GrupoId | 'sem-dados';
   /** Avisos de cadastro que afetam a nota (ex.: metas sem responsável). */
@@ -77,14 +80,6 @@ export type GrupoRelatorio = {
   corFundo: string;
   corTexto: string;
   areas: AreaRelatorio[];
-};
-
-/** Relatório de um mês. No fechamento único há uma seção por mês, uma abaixo da outra. */
-export type SecaoRelatorio = {
-  mes: string;
-  grupos: GrupoRelatorio[];
-  /** Áreas sem dados de Carômetro (score null → não classificáveis nos 4 grupos). */
-  areasSemDados: AreaRelatorio[];
 };
 
 // ── Thresholds — idênticos ao MeuCarometroCard (alinhados em nov/2026) ────────
@@ -142,12 +137,35 @@ export function alertasDaArea(s: ScoresFechamentoArea | undefined): string[] {
   return alertas;
 }
 
-function ordenarPorIndicador(lista: AreaRelatorio[]): AreaRelatorio[] {
+/**
+ * Ordem das linhas dentro de uma faixa: maior nota de Indicadores primeiro, depois nome.
+ * No fechamento único, os meses da mesma área que caem na mesma faixa ficam juntos
+ * (posicionados pela maior nota da área na faixa), em ordem de mês.
+ */
+function ordenarNaFaixa(lista: AreaRelatorio[]): AreaRelatorio[] {
+  const nota = (a: AreaRelatorio) => a.scores.indicadores ?? Number.POSITIVE_INFINITY;
+  const melhorNota = new Map<string, number>();
+  for (const a of lista) {
+    melhorNota.set(a.id, Math.max(melhorNota.get(a.id) ?? Number.NEGATIVE_INFINITY, nota(a)));
+  }
   return [...lista].sort((a, b) => {
-    const ia = a.scores.indicadores ?? Number.POSITIVE_INFINITY;
-    const ib = b.scores.indicadores ?? Number.POSITIVE_INFINITY;
+    const ia = melhorNota.get(a.id) ?? Number.NEGATIVE_INFINITY;
+    const ib = melhorNota.get(b.id) ?? Number.NEGATIVE_INFINITY;
     if (ia !== ib) return ib - ia;
-    return a.nome.localeCompare(b.nome, 'pt-BR');
+    const porNome = a.nome.localeCompare(b.nome, 'pt-BR');
+    if (porNome !== 0) return porNome;
+    if (a.id !== b.id) return a.id.localeCompare(b.id);
+    return a.mes.localeCompare(b.mes);
+  });
+}
+
+/** Áreas sem dados: ordem padrão das áreas; no fechamento único, os meses da área ficam juntos. */
+function ordenarSemDados(lista: AreaRelatorio[], ordemDaArea: Map<string, number>): AreaRelatorio[] {
+  return [...lista].sort((a, b) => {
+    const oa = ordemDaArea.get(a.id) ?? 0;
+    const ob = ordemDaArea.get(b.id) ?? 0;
+    if (oa !== ob) return oa - ob;
+    return a.mes.localeCompare(b.mes);
   });
 }
 
@@ -334,6 +352,7 @@ async function carregarAreasDoMes(
     const area: AreaRelatorio = {
       id: a.id,
       nome: a.nome,
+      mes,
       scores,
       grupo: calcularGrupo(scores.indicadores),
       alertas: alertasDaArea(s),
@@ -395,7 +414,7 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
   }, [carregar]);
 
   // Salva apenas a chave comentario_por_indicadores, preservando o restante do JSON.
-  // O comentário é sempre do mês da seção (`mesDaArea`), também no fechamento único.
+  // O comentário é sempre do mês da linha (`mesDaArea`), também no fechamento único.
   const salvarComentario = useCallback(
     async (mesDaArea: string, areaId: string, texto: string) => {
       const area = porMes.find(p => p.mes === mesDaArea)?.areas.find(a => a.id === areaId);
@@ -448,18 +467,30 @@ export function useFechamentoBoneDayPorIndicadores(effectiveProfileId: string | 
     [supabase, porMes, effectiveProfileId],
   );
 
-  const secoes: SecaoRelatorio[] = useMemo(
+  // Meses que estão na tela (um só, ou os do fechamento único)
+  const mesesExibidos = useMemo(() => porMes.map(p => p.mes), [porMes]);
+
+  // Um único conjunto de faixas. No fechamento único, cada área entra uma vez por mês,
+  // na faixa do resultado daquele mês.
+  const linhas = useMemo(() => porMes.flatMap(p => p.areas), [porMes]);
+
+  const grupos: GrupoRelatorio[] = useMemo(
     () =>
-      porMes.map(({ mes: mesDaSecao, areas }) => ({
-        mes: mesDaSecao,
-        grupos: GRUPOS_CONFIG.map(g => ({
-          ...g,
-          areas: ordenarPorIndicador(areas.filter(a => a.grupo === g.id)),
-        })),
-        areasSemDados: areas.filter(a => a.grupo === 'sem-dados'),
+      GRUPOS_CONFIG.map(g => ({
+        ...g,
+        areas: ordenarNaFaixa(linhas.filter(a => a.grupo === g.id)),
       })),
-    [porMes],
+    [linhas],
   );
 
-  return { secoes, mes, setMes, isLoading, error, salvarComentario };
+  // Áreas sem dados de Carômetro (score null → não classificáveis nos 4 grupos)
+  const areasSemDados = useMemo(() => {
+    const ordemDaArea = new Map<string, number>();
+    for (const a of linhas) {
+      if (!ordemDaArea.has(a.id)) ordemDaArea.set(a.id, ordemDaArea.size);
+    }
+    return ordenarSemDados(linhas.filter(a => a.grupo === 'sem-dados'), ordemDaArea);
+  }, [linhas]);
+
+  return { grupos, areasSemDados, mesesExibidos, mes, setMes, isLoading, error, salvarComentario };
 }
