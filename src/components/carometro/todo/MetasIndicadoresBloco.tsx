@@ -1,7 +1,9 @@
 'use client';
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
+import { isGestorMetas, regraNovaMetas } from '@/lib/carometro/gestores-metas';
 import { useEffectiveUser } from '@/hooks/useEffectiveUser';
 import {
   useMetasIndicadores,
@@ -294,78 +296,6 @@ function MetaForm({ inicial, responsaveis, onSalvar, onCancelar, salvando, label
   );
 }
 
-// ── Modal Assumir Projeto (com datas) ─────────────────────────────────────────
-function ModalAssumirProjeto({ meta, onConfirmar, onCancelar }: {
-  meta: MetaItem;
-  onConfirmar: (metaId: string, dataInicio: string, dataFim: string) => Promise<void>;
-  onCancelar: () => void;
-}) {
-  const supabase = useMemo(() => createClient(), []);
-  const [form,          setForm]          = useState({ inicio: '', fim: '' });
-  const [diasPreview,   setDiasPreview]   = useState<number | null>(null);
-  const [calculando,    setCalculando]    = useState(false);
-  const [salvando,      setSalvando]      = useState(false);
-
-  const calcularDiasUteis = useCallback(async (inicio: string, fim: string) => {
-    if (!inicio || !fim) { setDiasPreview(null); return; }
-    setCalculando(true);
-    const { data } = await supabase.rpc('calcular_dias_uteis', { data_inicio: inicio, data_fim: fim });
-    setDiasPreview(typeof data === 'number' ? data : null);
-    setCalculando(false);
-  }, [supabase]);
-
-  const handleChange = (k: 'inicio' | 'fim', v: string) => {
-    const next = { ...form, [k]: v };
-    setForm(next);
-    void calcularDiasUteis(next.inicio, next.fim);
-  };
-
-  const handleConfirmar = async () => {
-    if (!form.inicio || !form.fim) return;
-    setSalvando(true);
-    try { await onConfirmar(meta.id, form.inicio, form.fim); }
-    finally { setSalvando(false); }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onCancelar}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div className="relative bg-white rounded-xl shadow-2xl w-80 flex flex-col overflow-hidden"
-        onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-          <h4 className="text-sm font-semibold text-gray-700">Assumir Projeto</h4>
-          <button type="button" onClick={onCancelar} className="text-gray-400 hover:text-gray-600">✕</button>
-        </div>
-        <div className="px-4 py-3 flex flex-col gap-3">
-          <p className="text-xs text-gray-600 leading-snug">{meta.descricao}</p>
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] text-gray-500 font-medium">Data início *</label>
-            <input type="date" className="text-xs border border-gray-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
-              value={form.inicio} onChange={e => handleChange('inicio', e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] text-gray-500 font-medium">Data fim *</label>
-            <input type="date" className="text-xs border border-gray-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-300"
-              value={form.fim} onChange={e => handleChange('fim', e.target.value)} />
-          </div>
-          {calculando && <p className="text-[10px] text-gray-400">Calculando dias úteis…</p>}
-          {diasPreview !== null && !calculando && (
-            <p className="text-[10px] text-blue-600 font-medium">{diasPreview} dias úteis</p>
-          )}
-        </div>
-        <div className="px-4 py-3 border-t border-gray-100 flex gap-2 justify-end">
-          <button type="button" onClick={onCancelar} className="text-xs text-gray-500 hover:text-gray-700">Cancelar</button>
-          <button type="button" onClick={handleConfirmar}
-            disabled={!form.inicio || !form.fim || salvando}
-            className="text-xs px-3 py-1.5 bg-blue-500 text-white rounded disabled:opacity-50 hover:bg-blue-600 transition-colors">
-            {salvando ? 'Salvando...' : 'Confirmar'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Comentários overlay ───────────────────────────────────────────────────────
 type ComRow = { id: string; descricao: string | null; usuario: string | null; criado_em: string | null };
 
@@ -488,11 +418,13 @@ function TierBadge({ dias }: { dias: number }) {
 }
 
 // ── Linha de Meta Filha (data + semana + Tier + concluir + arquivar) ──────────
-function SubMetaFilhaRow({ sub, onConcluir, onReabrir, onArquivar }: {
+function SubMetaFilhaRow({ sub, onConcluir, onReabrir, onArquivar, podeArquivar }: {
   sub: SubMetaItem;
   onConcluir: (id: string) => Promise<void>;
   onReabrir:  (id: string) => Promise<void>;
   onArquivar: (id: string) => Promise<void>;
+  /** Metas de jan/2027 em diante: arquivar filha é só do gestor, em Plano Boné Day. */
+  podeArquivar: boolean;
 }) {
   const [toggling,            setToggling]            = useState(false);
   const [arquivando,          setArquivando]          = useState(false);
@@ -544,10 +476,12 @@ function SubMetaFilhaRow({ sub, onConcluir, onReabrir, onArquivar }: {
       {/* descrição */}
       <span className={`flex-1 text-xs leading-snug min-w-0 ${isConcluida ? 'text-gray-400 line-through' : 'text-gray-700'}`}>{sub.descricao}</span>
       {/* arquivar — antes do Tier/data para ficar mais distante do checkbox */}
-      <button type="button" onClick={() => setConfirmandoArquivar(true)} title="Arquivar filha"
-        className="text-[11px] text-amber-400 hover:text-amber-600 transition-colors flex-shrink-0">
-        🗂
-      </button>
+      {podeArquivar && (
+        <button type="button" onClick={() => setConfirmandoArquivar(true)} title="Arquivar filha"
+          className="text-[11px] text-amber-400 hover:text-amber-600 transition-colors flex-shrink-0">
+          🗂
+        </button>
+      )}
       {/* Tier — visível mesmo para concluídas (registro de atraso na entrega) */}
       <TierBadge dias={diasAtraso} />
       {/* data + semana */}
@@ -849,8 +783,8 @@ function MetaCard({
   onEditarSubMeta, onExcluirSubMeta, onConcluirFilha, onReabrirFilha, onArquivarFilha, onAddSubMeta,
   onConcluirMeta, onReabrirMeta, onArquivarMeta,
   onLancarIndicador, onAssumirIndicador,
-  onToggleResponsavel, onAssumirProjeto, projetoOr, onToast,
-  isAdmin,
+  projetoOr, onToast,
+  podeArquivarMeta, podeCriarFilha, podeArquivarFilha,
 }: {
   meta: MetaItem; subMetas: SubMetaItem[]; indicadores: IndicadorItemMeta[];
   responsaveis: ResponsavelItem[];
@@ -876,11 +810,14 @@ function MetaCard({
   onArquivarMeta: (metaId: string) => Promise<void>;
   onLancarIndicador: (indId: string, valor: string, semana: number) => Promise<boolean>;
   onAssumirIndicador: (indId: string) => Promise<void>;
-  onToggleResponsavel: (metaId: string) => Promise<void>;
-  onAssumirProjeto: (metaId: string, dataInicio: string, dataFim: string) => Promise<void>;
   projetoOr?: { data_inicio: string | null; data_fim: string | null; dias_uteis: number | null } | null;
   onToast?: (msg: string) => void;
-  isAdmin: boolean;
+  /** Arquivar meta recorrente: admin, só em metas anteriores a jan/2027. */
+  podeArquivarMeta: boolean;
+  /** Abrir Meta Filha por aqui: só gestor das metas, em metas anteriores a jan/2027. */
+  podeCriarFilha: boolean;
+  /** Arquivar Meta Filha por aqui: só em metas anteriores a jan/2027. */
+  podeArquivarFilha: boolean;
 }) {
   const [filhasConcluidasAbertas, setFilhasConcluidasAbertas] = useState(false);
   const [adicionandoFilha,        setAdicionandoFilha]        = useState(false);
@@ -891,14 +828,11 @@ function MetaCard({
   const [reabrindo,          setReabrindo]          = useState(false);
   const [salvandoFilha,      setSalvandoFilha]      = useState(false);
   const [modalComs,          setModalComs]          = useState(false);
-  const [modalProjeto,       setModalProjeto]       = useState(false);
-  const [togglenando,        setTogglendo]          = useState(false);
   const [countLocal,         setCountLocal]         = useState(meta.comentariosCount);
 
   useEffect(() => { setCountLocal(meta.comentariosCount); }, [meta.comentariosCount]);
 
   const isRecorrente  = meta.tipo?.toLowerCase() === 'recorrente';
-  const isProjeto     = meta.tipo?.toLowerCase() === 'atingivel - projeto';
   const hoje          = new Date().toISOString().slice(0, 10);
   const isAtrasada    = !isRecorrente && !!meta.meta_unidade && meta.meta_unidade < hoje && !concluiuMeta;
   const hasChave      = meta.is_chave || indicadores.some(i => i.indicador_chave);
@@ -930,23 +864,6 @@ function MetaCard({
     setSalvandoBlocker(true);
     try { await onAdicionarBlocker(meta.id, descricaoBlocker.trim()); setDescricaoBlocker(''); setAdicionandoBlocker(false); }
     finally { setSalvandoBlocker(false); }
-  };
-
-  const handleToggle = async () => {
-    if (assumiu) {
-      // já assumiu → remove
-      setTogglendo(true);
-      try { await onToggleResponsavel(meta.id); }
-      finally { setTogglendo(false); }
-    } else {
-      // ainda não assumiu
-      if (isProjeto) { setModalProjeto(true); }
-      else {
-        setTogglendo(true);
-        try { await onToggleResponsavel(meta.id); }
-        finally { setTogglendo(false); }
-      }
-    }
   };
 
   // Indicadores sem responsável (profile_id = null) dentro desta meta
@@ -984,15 +901,18 @@ function MetaCard({
               const dias = calcDiasAtraso(prazoMae);
               return dias > 0 ? <TierBadge dias={dias} /> : null;
             })()}
-            {/* Botão Assumir / ✓ Minha */}
-            <button type="button" onClick={handleToggle} disabled={togglenando}
-              className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors whitespace-nowrap disabled:opacity-50 ${
-                assumiu
-                  ? 'bg-blue-100 text-blue-700 border-blue-300'
-                  : 'text-gray-400 border-gray-200 hover:border-blue-300 hover:text-blue-500'
-              }`}>
-              {togglenando ? '…' : assumiu ? '✓ Minha' : 'Assumir'}
-            </button>
+            {/* Sem botão "Assumir": o responsável é definido pelo gestor em Plano Boné Day */}
+            {assumiu && (
+              <span className="text-[10px] px-1.5 py-0.5 whitespace-nowrap"
+                style={{
+                  background: 'var(--moni-status-active-bg)',
+                  color: 'var(--moni-status-active-text)',
+                  border: 'var(--moni-border-width) solid var(--moni-status-active-border)',
+                  borderRadius: 'var(--moni-radius-sm)',
+                }}>
+                ✓ Minha
+              </span>
+            )}
             {/* Concluído per-user — disponível para todos os tipos de meta (Atingível e Recorrente) */}
             {assumiu ? (
               concluiuMeta ? (
@@ -1010,12 +930,12 @@ function MetaCard({
             ) : (
               <button type="button" disabled
                 className="text-[14px] text-gray-300 font-bold px-0.5 cursor-not-allowed"
-                title="Assuma esta meta primeiro para poder concluí-la">
+                title="Só o responsável pela meta pode concluí-la. O responsável é definido pelo gestor em Plano Boné Day.">
                 ✓
               </button>
             )}
-            {/* Arquivar — exclusivo para admins em metas recorrentes */}
-            {isRecorrente && isAdmin && (
+            {/* Arquivar — exclusivo para admins em metas recorrentes (metas anteriores a jan/2027) */}
+            {isRecorrente && podeArquivarMeta && (
               <button type="button" onClick={() => void onArquivarMeta(meta.id)}
                 className="text-[10px] px-1.5 py-0.5 rounded border text-gray-500 border-gray-300 hover:bg-gray-100 transition-colors whitespace-nowrap"
                 title="Arquivar meta recorrente">
@@ -1093,6 +1013,7 @@ function MetaCard({
                   onConcluir={onConcluirFilha}
                   onReabrir={onReabrirFilha}
                   onArquivar={onArquivarFilha}
+                  podeArquivar={podeArquivarFilha}
                 />
               ))}
               {/* Concluídas — acordeão fechado por padrão */}
@@ -1110,6 +1031,7 @@ function MetaCard({
                         onConcluir={onConcluirFilha}
                         onReabrir={onReabrirFilha}
                         onArquivar={onArquivarFilha}
+                        podeArquivar={podeArquivarFilha}
                       />
                     </div>
                   ))}
@@ -1151,8 +1073,8 @@ function MetaCard({
           </div>
         )}
 
-        {/* Ações do rodapé — desabilitadas quando bloqueado por atraso */}
-        {!precisaJustificar && (adicionandoFilha ? (
+        {/* Ações do rodapé — desabilitadas quando bloqueado por atraso. Abrir Meta Filha: só gestor das metas. */}
+        {!precisaJustificar && podeCriarFilha && (adicionandoFilha ? (
           <MetaForm
             inicial={{ descricao: '', tipo: 'atingivel - projeto', respId: '', metaUnidade: '', dataInicio: '', dataFim: '' }}
             responsaveis={responsaveis} onSalvar={handleSalvarFilha}
@@ -1173,11 +1095,6 @@ function MetaCard({
       {modalComs && (
         <ComentariosModal metaId={meta.id} onFechar={() => setModalComs(false)}
           onNovoComentario={() => setCountLocal(c => c + 1)} />
-      )}
-      {modalProjeto && (
-        <ModalAssumirProjeto meta={meta}
-          onConfirmar={async (id, ini, fim) => { await onAssumirProjeto(id, ini, fim); setModalProjeto(false); }}
-          onCancelar={() => setModalProjeto(false)} />
       )}
     </div>
   );
@@ -1222,28 +1139,16 @@ function IndicadorLinhaSimples({ ind, responsaveis, onAssumirIndicador }: {
   );
 }
 
-// ── MetaCardSemDono (card simplificado para metas sem responsável) ─────────────
-function MetaCardSemDono({ meta, indicadores, responsaveis, onToggleResponsavel, onAssumirProjeto, onAssumirIndicador }: {
-  meta: MetaItem;
-  indicadores: IndicadorItemMeta[];
-  responsaveis: ResponsavelItem[];
-  onToggleResponsavel: (metaId: string) => Promise<void>;
-  onAssumirProjeto: (metaId: string, dataInicio: string, dataFim: string) => Promise<void>;
-  onAssumirIndicador: (indId: string) => Promise<void>;
-}) {
-  const [assumindo,    setAssumindo]    = useState(false);
-  const [modalProjeto, setModalProjeto] = useState(false);
-  const isProjeto = meta.tipo?.toLowerCase() === 'atingivel - projeto';
-
-  const handleAssumir = async () => {
-    if (isProjeto) { setModalProjeto(true); return; }
-    setAssumindo(true);
-    try { await onToggleResponsavel(meta.id); }
-    finally { setAssumindo(false); }
-  };
-
+// ── MetaCardSemDono (card informativo para metas sem responsável — só o gestor das metas vê) ──
+function MetaCardSemDono({ meta }: { meta: MetaItem }) {
   return (
-    <div className="bg-white border border-orange-200 rounded-lg shadow-sm overflow-hidden">
+    <div className="overflow-hidden"
+      style={{
+        background: 'var(--moni-surface-0)',
+        border: 'var(--moni-border-width) solid var(--moni-status-attention-border)',
+        borderRadius: 'var(--moni-radius-lg)',
+        boxShadow: 'var(--moni-shadow-card)',
+      }}>
       {/* Cabeçalho da meta */}
       <div className="px-3 py-2.5 flex items-center gap-2">
         <div className="flex-1 min-w-0">
@@ -1261,19 +1166,10 @@ function MetaCardSemDono({ meta, indicadores, responsaveis, onToggleResponsavel,
             )}
           </div>
         </div>
-        <button type="button" onClick={handleAssumir} disabled={assumindo}
-          className="text-[10px] px-2 py-1 rounded border text-gray-500 border-gray-300 hover:border-blue-400 hover:text-blue-600 transition-colors whitespace-nowrap flex-shrink-0 disabled:opacity-50">
-          {assumindo ? '…' : 'Assumir'}
-        </button>
+        <span className="moni-tag-atencao whitespace-nowrap flex-shrink-0">sem responsável</span>
       </div>
 
       {/* Indicadores desmembrados — não visíveis nesta tela */}
-
-      {modalProjeto && (
-        <ModalAssumirProjeto meta={meta}
-          onConfirmar={async (id, ini, fim) => { await onAssumirProjeto(id, ini, fim); setModalProjeto(false); }}
-          onCancelar={() => setModalProjeto(false)} />
-      )}
     </div>
   );
 }
@@ -1525,47 +1421,14 @@ export function MetasIndicadoresBloco() {
   const log = (args: Record<string, unknown>) =>
     void (registrarLog as unknown as (a: Record<string, unknown>) => Promise<void>)(args);
 
-  // ── Assumir / deixar meta ───────────────────────────────────────────────────
-  const handleToggleResponsavel = useCallback(async (objetivoId: string) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const jaExiste = objetivoResponsaveis.some(r => r.objetivo_id === objetivoId && r.profile_id === user.id);
-    if (jaExiste) {
-      // Remove responsabilidade (indicadores são gerenciados separadamente)
-      await supabase.from('objetivo_responsaveis').delete()
-        .eq('objetivo_id', objetivoId).eq('profile_id', user.id);
-    } else {
-      // Assume a meta
-      const { error } = await supabase.from('objetivo_responsaveis').insert({ objetivo_id: objetivoId, profile_id: user.id });
-      if (error) {
-        console.error('[ToggleResponsavel]', error);
-        alert(`Erro ao assumir meta: ${error.message}`);
-        return;
-      }
-    }
-    log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: objetivoId, operacao: 'UPDATE', descricao: jaExiste ? 'Deixou a meta' : 'Assumiu a meta' });
-    recarregar();
-  }, [supabase, objetivoResponsaveis, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleAssumirProjeto = useCallback(async (objetivoId: string, dataInicio: string, dataFim: string) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { data: dias } = await supabase.rpc('calcular_dias_uteis', { data_inicio: dataInicio, data_fim: dataFim });
-    const diasUteis = typeof dias === 'number' ? dias : null;
-    const { error } = await supabase.from('objetivo_responsaveis').insert({
-      objetivo_id: objetivoId, profile_id: user.id,
-      data_inicio: dataInicio, data_fim: dataFim,
-      dias_uteis: diasUteis,
-    });
-    if (error) {
-      console.error('[AssumirProjeto]', error);
-      alert(`Erro ao assumir meta: ${error.message}`);
-      return;
-    }
-    log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: objetivoId, operacao: 'UPDATE', descricao: 'Assumiu projeto com datas' });
-    recarregar();
-  }, [supabase, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ── Permissões das metas nesta tela ─────────────────────────────────────────
+  // "Assumir" saiu daqui: o responsável da Meta Mãe é definido pelo gestor em Plano Boné Day.
+  // Em metas de jan/2027 em diante a tela é igual para todos: concluir, comentário e blocker.
+  const isGestor          = isGestorMetas(currentUserId);
+  const regraNova         = regraNovaMetas(mes);
+  const podeCriarFilha    = isGestor && !regraNova;   // abrir filha por aqui: só gestor, só meses anteriores
+  const podeArquivarFilha = !regraNova;
+  const podeArquivarMeta  = isAdmin && !regraNova;
 
   // ── Assumir indicador ───────────────────────────────────────────────────────
   const handleAssumirIndicador = useCallback(async (indId: string) => {
@@ -1976,11 +1839,11 @@ export function MetasIndicadoresBloco() {
         onArquivarMeta={handleArquivarMeta}
         onLancarIndicador={handleLancarIndicador}
         onAssumirIndicador={handleAssumirIndicador}
-        onToggleResponsavel={handleToggleResponsavel}
-        onAssumirProjeto={handleAssumirProjeto}
         projetoOr={projetoOrFinal}
         onToast={showToast}
-        isAdmin={isAdmin}
+        podeArquivarMeta={podeArquivarMeta}
+        podeCriarFilha={podeCriarFilha}
+        podeArquivarFilha={podeArquivarFilha}
       />
     );
   };
@@ -2006,8 +1869,8 @@ export function MetasIndicadoresBloco() {
         </select>
         {!isLoading && totalLabel && <span className="text-xs text-gray-400 bg-gray-200 rounded-full px-2 py-0.5">{totalLabel}</span>}
         {isLoading && <span className="text-xs text-gray-400">carregando...</span>}
-        {!isLoading && metasSemResponsavel.length > 0 && (
-          <span className="text-[10px] bg-orange-100 text-orange-700 border border-orange-200 rounded-full px-2 py-0.5 font-medium">
+        {!isLoading && isGestor && metasSemResponsavel.length > 0 && (
+          <span className="moni-tag-atencao">
             ⚠ {metasSemResponsavel.length} sem responsável
           </span>
         )}
@@ -2021,27 +1884,29 @@ export function MetasIndicadoresBloco() {
         </div>
       ) : (
         <>
-              {/* ── 1. METAS SEM RESPONSÁVEL ── sempre no topo ── */}
-              {metasSemResponsavel.length > 0 && (
+              {/* ── 1. METAS SEM RESPONSÁVEL ── aviso só para o gestor das metas, que define em Plano Boné Day ── */}
+              {isGestor && metasSemResponsavel.length > 0 && (
                 <div className="mb-4">
                   <button type="button"
                     className="w-full flex items-center justify-between mb-2"
                     onClick={() => setSemDonoAberta(v => !v)}>
-                    <h3 className="text-xs font-semibold text-orange-700 uppercase tracking-wide">
-                      ⚠ Metas sem responsável ({metasSemResponsavel.length}) — assuma no Boné Day ou aqui
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-left"
+                      style={{ color: 'var(--moni-status-attention-text)' }}>
+                      ⚠ Metas sem responsável ({metasSemResponsavel.length})
                     </h3>
                     <span className="text-gray-400 text-[10px]">{semDonoAberta ? '▲' : '▼'}</span>
                   </button>
                   {semDonoAberta && (
                     <div className="flex flex-col gap-2">
+                      <p className="text-xs" style={{ color: 'var(--moni-text-secondary)' }}>
+                        Defina o responsável em{' '}
+                        <Link href="/carometro/pre-bone-day" className="underline"
+                          style={{ color: 'var(--moni-text-primary)' }}>
+                          Boné Day / Plano Boné Day
+                        </Link>.
+                      </p>
                       {metasSemResponsavel.map(meta => (
-                        <MetaCardSemDono key={meta.id} meta={meta}
-                          indicadores={indicadores.filter(i => i.objetivo_id === meta.id)}
-                          responsaveis={responsaveis}
-                          onToggleResponsavel={handleToggleResponsavel}
-                          onAssumirProjeto={handleAssumirProjeto}
-                          onAssumirIndicador={handleAssumirIndicador}
-                        />
+                        <MetaCardSemDono key={meta.id} meta={meta} />
                       ))}
                     </div>
                   )}
@@ -2210,7 +2075,8 @@ export function MetasIndicadoresBloco() {
                                 podeConcluirGlobal={false}
                                 effectiveProfileId={effectiveProfileId}
                                 currentUserId={currentUserId}
-                                assumiu={true}
+                                // Jan/2027 em diante: só conclui a Meta Mãe quem o gestor definiu como responsável por ela
+                                assumiu={regraNova ? sinORRows.some(r => r.profile_id === (currentUserId ?? uid)) : true}
                                 concluiuMeta={sinORRows.some(r => r.profile_id === (currentUserId ?? uid) && r.concluido)}
                                 totalResponsaveis={sinORRows.length || 1}
                                 concluiuCount={sinORRows.filter(r => r.concluido).length}
@@ -2231,11 +2097,11 @@ export function MetasIndicadoresBloco() {
                                 onArquivarMeta={async () => {}}
                                 onLancarIndicador={handleLancarIndicador}
                                 onAssumirIndicador={handleAssumirIndicador}
-                                onToggleResponsavel={async () => {}}
-                                onAssumirProjeto={async () => {}}
                                 projetoOr={null}
                                 onToast={showToast}
-                                isAdmin={isAdmin}
+                                podeArquivarMeta={podeArquivarMeta}
+                                podeCriarFilha={podeCriarFilha}
+                                podeArquivarFilha={podeArquivarFilha}
                               />
                             );
                           })}

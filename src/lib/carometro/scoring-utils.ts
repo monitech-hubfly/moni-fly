@@ -216,7 +216,7 @@ function diaDaSemanaUtc(data: string): number {
 }
 
 /** Segunda-feira ("YYYY-MM-DD") da semana a que a data pertence. */
-function segundaDaSemana(data: string): string {
+export function segundaDaSemana(data: string): string {
   const d = new Date(`${data.slice(0, 10)}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
@@ -229,14 +229,16 @@ export function ehDiaUtil(data: string): boolean {
 }
 
 /**
- * Uma nota por dia para a pessoa. Havendo mais de uma foto no mesmo dia
+ * Uma foto por dia para a pessoa. Havendo mais de uma foto no mesmo dia
  * (pessoa em duas áreas), prefere a gravada em `preferirAreaId`; senão, a mais recente.
- * Fotos sem nota são ignoradas.
+ * Devolve as fotos escolhidas na ordem em que cada dia apareceu pela primeira vez.
  */
-export function umaNotaPorDia(fotos: FotoDiaria[], preferirAreaId: string | null): NotaDiaria[] {
-  const escolhidas = new Map<string, FotoDiaria>();
+export function umaFotoPorDia<T extends { data: string; area_id?: string | null; criado_em?: string | null }>(
+  fotos: T[],
+  preferirAreaId: string | null,
+): T[] {
+  const escolhidas = new Map<string, T>();
   for (const f of fotos) {
-    if (typeof f.valor !== 'number' || !Number.isFinite(f.valor)) continue;
     const dia = f.data.slice(0, 10);
     const atual = escolhidas.get(dia);
     if (!atual) {
@@ -251,7 +253,16 @@ export function umaNotaPorDia(fotos: FotoDiaria[], preferirAreaId: string | null
     }
     if ((f.criado_em ?? '') > (atual.criado_em ?? '')) escolhidas.set(dia, f);
   }
-  return [...escolhidas.entries()].map(([data, f]) => ({ data, valor: f.valor }));
+  return [...escolhidas.values()];
+}
+
+/**
+ * Uma nota por dia para a pessoa (ver `umaFotoPorDia` para a escolha da foto do dia).
+ * Fotos sem nota são ignoradas.
+ */
+export function umaNotaPorDia(fotos: FotoDiaria[], preferirAreaId: string | null): NotaDiaria[] {
+  const comNota = fotos.filter(f => typeof f.valor === 'number' && Number.isFinite(f.valor));
+  return umaFotoPorDia(comNota, preferirAreaId).map(f => ({ data: f.data.slice(0, 10), valor: f.valor }));
 }
 
 /**
