@@ -2,7 +2,7 @@
  * Kanban **Funil Modelo Virtual** (`kanbans.nome`): nativo (`kanban_cards`), mesmos componentes que Funil Acoplamento.
  * Cards manuais: admin/team.
  * Bastão: Funil Produto (prod_publicado) → mv_modelagem_casa.
- * Nome, SLA, instruções e checklist: kanban_fases (migration 695).
+ * Nome, SLA, instruções e checklist: kanban_fases (migration 702).
  * cor_hex por fase não existe em kanban_fases neste ambiente — accent único via columnAccent.
  */
 import { renderKanbanDatabasePage } from '@/components/kanban-shared/renderKanbanDatabasePage';

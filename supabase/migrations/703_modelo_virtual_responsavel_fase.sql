@@ -1,6 +1,6 @@
--- 696: Funil Modelo Virtual — recoloca o item oculto responsavel_fase nas fases 1–9.
+-- 703: Funil Modelo Virtual — recoloca o item oculto responsavel_fase nas fases 1–9.
 -- Kanban: 92d0033b-fd8c-432d-a089-e78c41a7cf48
--- A 695 apagou o item. Formato copiado do insert real da 674 (IMOB/Showroom):
+-- A 702 apagou o item. Formato copiado do insert real da 674 (IMOB/Showroom):
 --   ordem 0, label «Responsável do card», tipo usuario, obrigatorio false,
 --   visivel_candidato false, campo_slug responsavel_fase, config_json oculto_ui.
 -- Não grava resposta em card nenhum. Não altera mv_concluido.
@@ -29,7 +29,7 @@ BEGIN
 
   IF v_fases <> 9 THEN
     RAISE EXCEPTION
-      'Funil Modelo Virtual não tem as 9 fases esperadas (encontrei %). Migration 696 abortada sem alterações.',
+      'Funil Modelo Virtual não tem as 9 fases esperadas (encontrei %). Migration 703 abortada sem alterações.',
       v_fases;
   END IF;
 
@@ -67,7 +67,7 @@ BEGIN
     HAVING COUNT(i.id)::int <> 1
   ) THEN
     RAISE EXCEPTION
-      'Cada fase 1–9 do Funil Modelo Virtual precisa de exatamente 1 item responsavel_fase. Migration 696 abortada.';
+      'Cada fase 1–9 do Funil Modelo Virtual precisa de exatamente 1 item responsavel_fase. Migration 703 abortada.';
   END IF;
 END
 $mig$;

@@ -1,4 +1,4 @@
--- 695: Funil Modelo Virtual — nomes, SLA, instruções e checklist das fases 1–9.
+-- 702: Funil Modelo Virtual — nomes, SLA, instruções e checklist das fases 1–9.
 -- Kanban: 92d0033b-fd8c-432d-a089-e78c41a7cf48
 -- Não cria nem apaga fases. Não altera mv_concluido.
 -- Se existir card neste kanban, registra um aviso e continua. Cards não são alterados; respostas do checklist antigo das fases 1–9 são apagadas.
@@ -51,7 +51,7 @@ BEGIN
 
   IF v_fases <> 9 THEN
     RAISE EXCEPTION
-      'Funil Modelo Virtual não tem as 9 fases esperadas (encontrei %). Migration 695 abortada sem alterações.',
+      'Funil Modelo Virtual não tem as 9 fases esperadas (encontrei %). Migration 702 abortada sem alterações.',
       v_fases;
   END IF;
 
@@ -65,7 +65,7 @@ BEGIN
 
   IF v_conc_nome IS NULL THEN
     RAISE EXCEPTION
-      'Fase mv_concluido não encontrada. Migration 695 abortada sem alterações.';
+      'Fase mv_concluido não encontrada. Migration 702 abortada sem alterações.';
   END IF;
 
   UPDATE public.kanban_fases kf
@@ -117,11 +117,11 @@ BEGIN
   GET DIAGNOSTICS v_upd = ROW_COUNT;
   IF v_upd <> 9 THEN
     RAISE EXCEPTION
-      'Esperava atualizar 9 fases e atualizei %. Migration 695 abortada.',
+      'Esperava atualizar 9 fases e atualizei %. Migration 702 abortada.',
       v_upd;
   END IF;
 
-  -- Preserva o item oculto responsavel_fase (migration 696) e as respostas já escolhidas.
+  -- Preserva o item oculto responsavel_fase (migration 703) e as respostas já escolhidas.
   DELETE FROM public.kanban_fase_checklist_respostas
   WHERE item_id IN (
     SELECT i.id
@@ -249,7 +249,7 @@ BEGIN
     HAVING COUNT(i.id)::int <> esperado.n
   ) THEN
     RAISE EXCEPTION
-      'Contagem de checklist das fases 1–9 não bate com a especificação. Migration 695 abortada.';
+      'Contagem de checklist das fases 1–9 não bate com a especificação. Migration 702 abortada.';
   END IF;
 
   IF EXISTS (
@@ -261,7 +261,7 @@ BEGIN
       AND i.obrigatorio IS DISTINCT FROM false
   ) THEN
     RAISE EXCEPTION
-      'Algum item das fases 1–9 ficou obrigatório. Migration 695 abortada.';
+      'Algum item das fases 1–9 ficou obrigatório. Migration 702 abortada.';
   END IF;
 
   SELECT f.nome, f.sla_dias, COUNT(i.id)::int
@@ -276,7 +276,7 @@ BEGIN
      OR v_conc_sla_depois IS DISTINCT FROM v_conc_sla
      OR v_conc_depois IS DISTINCT FROM v_conc_antes THEN
     RAISE EXCEPTION
-      'mv_concluido foi alterada. Migration 695 abortada.';
+      'mv_concluido foi alterada. Migration 702 abortada.';
   END IF;
 END
 $mig$;

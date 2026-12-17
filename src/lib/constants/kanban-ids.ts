@@ -570,7 +570,7 @@ export const FASE_SLUGS = {
   CARE_ARQUIVADO: 'care_arquivado',
 
   // Funil Modelo Virtual (KANBAN_IDS.HDM_MODELO_VIRTUAL) — fluxo ordem 1–10
-  // Nomes e SLA ficam em kanban_fases (migration 695). Aqui só o slug.
+  // Nomes e SLA ficam em kanban_fases (migration 702). Aqui só o slug.
   MV_MODELAGEM_CASA: 'mv_modelagem_casa',
   MV_MODELAGEM_INFRA: 'mv_modelagem_infra',
   /** Aguardar projeto Boss Panel — sem SLA */
