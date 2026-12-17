@@ -16,9 +16,16 @@ import { isoWeek, segundaUtcIsoWeekStart } from '@/utils/periodos';
 import { listarAreas } from '@/utils/areasOrder';
 import { dataBrasilia } from '@/lib/carometro/scoring-utils';
 import { listarEscalasCustom, carregarEscalasCustom, salvarNovaEscalaCustom } from '@/utils/escalasCustom';
+import { isGestorMetas, regraNovaMetas } from '@/lib/carometro/gestores-metas';
 
 const LOG = (args: Record<string, unknown>) =>
   void (registrarLog as unknown as (a: Record<string, unknown>) => Promise<void>)(args);
+
+/** Falha ao vincular o responsável a uma meta. O vínculo exige que a pessoa tenha acesso (login) ao sistema. */
+function msgErroResponsavel(e: { code?: string; message: string }): string {
+  if (e.code === '23503') return 'esta pessoa ainda não tem acesso (login) ao sistema, por isso não pode ser responsável por meta';
+  return e.message;
+}
 
 // ── Utilitários ───────────────────────────────────────────────────────────────
 /** Data pura (YYYY-MM-DD) fica ao meio-dia para não voltar um dia no fuso. Timestamp completo é lido como está. */
@@ -345,9 +352,11 @@ function buildSemaforoFaixas(tipo: string, verde: string, amarelo: string): obje
 }
 
 // ── Bloco 1: Metas não concluídas ─────────────────────────────────────────────
-function MetaNaoConcluida({ meta, podeRelançar, onRelançar, onArquivar }: {
+function MetaNaoConcluida({ meta, podeRelançar, podeArquivar, onRelançar, onArquivar }: {
   meta: MetaItem;
+  /** Relançar abre uma Meta Mãe nova: só gestor das metas. */
   podeRelançar: boolean;
+  podeArquivar: boolean;
   onRelançar: (id: string) => Promise<void>;
   onArquivar: (id: string) => Promise<void>;
 }) {
@@ -372,17 +381,21 @@ function MetaNaoConcluida({ meta, podeRelançar, onRelançar, onArquivar }: {
           )}
           {meta.responsavel_nome && <span>· {meta.responsavel_nome}</span>}
         </div>
-        {podeRelançar && !aberto && (
+        {(podeRelançar || podeArquivar) && !aberto && (
           <div className="flex gap-1.5 flex-shrink-0">
-            <button type="button" onClick={() => setAberto(true)}
-              className="text-xs px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg transition-colors">
-              Relançar
-            </button>
-            <button type="button" onClick={() => void onArquivar(meta.id)}
-              className="text-xs px-2.5 py-1 bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-300 rounded-lg transition-colors"
-              title="Arquivar — não relançar esta meta">
-              Arquivar
-            </button>
+            {podeRelançar && (
+              <button type="button" onClick={() => setAberto(true)}
+                className="text-xs px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg transition-colors">
+                Relançar
+              </button>
+            )}
+            {podeArquivar && (
+              <button type="button" onClick={() => void onArquivar(meta.id)}
+                className="text-xs px-2.5 py-1 bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-300 rounded-lg transition-colors"
+                title="Arquivar — não relançar esta meta">
+                Arquivar
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -1256,7 +1269,7 @@ function FormNovoIndicadorMeta({ metaId, areaId, responsaveis, onSalvo }: {
   );
 }
 
-function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, mes, filhasDaMeta, onUpdate, onConcluir, onConcluirIndividual, onExcluir, objetivoResponsaveis, currentUserId, currentUserEmail, podeEditarMeta, podeEditarFilha, historicoPrazo, onToggleResponsavel, onAssumirProjeto }: {
+function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, mes, filhasDaMeta, onUpdate, onConcluir, onConcluirIndividual, onExcluir, objetivoResponsaveis, currentUserId, currentUserEmail, podeEditarMeta, podeEditarFilha, podeCriarFilha, podeAtribuir, pessoasOutrasAreas, historicoPrazo, onToggleResponsavel, onAtribuirProjeto }: {
   meta: MetaItem; indicadores: IndicadorBone[]; responsaveis: ResponsavelItem[];
   isAdmin: boolean; areaId: string; mes: string; filhasDaMeta: MetaFilhaItem[];
   onUpdate: () => void;
@@ -1268,9 +1281,15 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
   currentUserEmail: string | null;
   podeEditarMeta: boolean;
   podeEditarFilha: boolean;
+  /** Abrir Meta Filha: só gestor das metas, em qualquer mês. */
+  podeCriarFilha: boolean;
+  /** Escolher e remover responsáveis (no lugar do antigo "Assumir"): só gestor das metas. */
+  podeAtribuir: boolean;
+  /** Pessoas de outras áreas, para Meta Filha de Sinergia. */
+  pessoasOutrasAreas: ResponsavelItem[];
   historicoPrazo: PrazoHistoricoItem[];
-  onToggleResponsavel: (objetivoId: string) => Promise<void>;
-  onAssumirProjeto: (objetivoId: string, dataInicio: string, dataFim: string) => Promise<void>;
+  onToggleResponsavel: (objetivoId: string, profileId: string) => Promise<void>;
+  onAtribuirProjeto: (objetivoId: string, profileId: string, dataInicio: string, dataFim: string) => Promise<void>;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [confirmExcl,   setConfirmExcl]   = useState(false);
@@ -1280,39 +1299,84 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
   const [salvandoMeta,  setSalvandoMeta]  = useState(false);
   // Editar meta filha
   const [editandoFilhaId,  setEditandoFilhaId]  = useState<string | null>(null);
-  const [formFilhaEdit,    setFormFilhaEdit]    = useState({ descricao: '', dataInicio: '', dataFim: '' });
+  const [formFilhaEdit,    setFormFilhaEdit]    = useState({ descricao: '', dataInicio: '', dataFim: '', respId: '' });
   const [salvandoFilhaEdit, setSalvandoFilhaEdit] = useState(false);
   // Metas filhas
   const [adicionandoFilha, setAdicionandoFilha] = useState(false);
   const [novaFilhaDesc,    setNovaFilhaDesc]    = useState('');
+  const [novaFilhaResp,    setNovaFilhaResp]    = useState('');
   const [novaFilhaInicio,  setNovaFilhaInicio]  = useState('');
   const [novaFilhaPrazo,   setNovaFilhaPrazo]   = useState('');
   const [salvandoFilha,    setSalvandoFilha]    = useState(false);
   const [erroFilha,        setErroFilha]        = useState<string | null>(null);
+  // Responsáveis da Meta Mãe (quem aparece no cabeçalho)
+  const respsDaMeta = objetivoResponsaveis.filter(r => r.objetivo_id === meta.id);
+  const nomeDePessoa = (pid: string) =>
+    responsaveis.find(p => p.profile_id === pid)?.nome
+    ?? pessoasOutrasAreas.find(p => p.profile_id === pid)?.nome
+    ?? '?';
+  /** Opções do campo Responsável da Meta Filha: pessoas da área e, para Sinergia, de outras áreas. */
+  const opcoesResponsavelFilha = (atualId: string) => {
+    const outras = pessoasOutrasAreas.filter(p => !responsaveis.some(r => r.profile_id === p.profile_id));
+    const conhecido = !atualId
+      || responsaveis.some(r => r.profile_id === atualId)
+      || outras.some(p => p.profile_id === atualId);
+    return (
+      <>
+        <option value="">— Responsável * —</option>
+        {!conhecido && <option value={atualId}>Responsável atual</option>}
+        <optgroup label="Desta área">
+          {responsaveis.map(r => <option key={r.profile_id} value={r.profile_id}>{r.nome}</option>)}
+        </optgroup>
+        {outras.length > 0 && (
+          <optgroup label="Outras áreas (Sinergia)">
+            {outras.map(p => <option key={p.profile_id} value={p.profile_id}>{p.nome}</option>)}
+          </optgroup>
+        )}
+      </>
+    );
+  };
+  /** Pessoa da área que tem Meta Filha mas não é responsável pela Meta Mãe: a meta não aparece em Minhas Metas dela. */
+  const avisoSemVinculoMae = (pid: string) => {
+    if (!pid) return null;
+    if (respsDaMeta.some(r => r.profile_id === pid)) return null;
+    if (pessoasOutrasAreas.some(p => p.profile_id === pid)) return null; // Sinergia não precisa do vínculo
+    return (
+      <p className="text-[10px]" style={{ color: 'var(--moni-status-attention-text)' }}>
+        {nomeDePessoa(pid)} ainda não é responsável por esta Meta Mãe. Inclua em &quot;+ Responsável&quot; para a meta aparecer em Minhas Metas dessa pessoa.
+      </p>
+    );
+  };
   const handleSalvarFilha = async () => {
     if (!novaFilhaDesc.trim()) { setErroFilha('Informe a descrição da meta filha.'); return; }
+    if (!novaFilhaResp)        { setErroFilha('Escolha o responsável pela meta filha.'); return; }
     if (!novaFilhaInicio)      { setErroFilha('Informe a data de início.'); return; }
     if (!novaFilhaPrazo)       { setErroFilha('Informe a data de fim.'); return; }
     if (novaFilhaPrazo < novaFilhaInicio) { setErroFilha('Data de fim deve ser igual ou posterior ao início.'); return; }
     setSalvandoFilha(true); setErroFilha(null);
     try {
-      const { error } = await supabase.from('objetivos').insert({
+      const { data: ins, error } = await supabase.from('objetivos').insert({
         descricao: novaFilhaDesc.trim(),
         objetivo_pai_id: meta.id,
         area_id: areaId,
-        profile_id: currentUserId,
+        profile_id: novaFilhaResp, // responsável escolhido pelo gestor (antes: quem criava)
         mes, // usa o mês selecionado na página, não new Date()
         status: 'ativo',
         tipo: 'atingivel - projeto',
         data_inicio: novaFilhaInicio,
         data_fim: novaFilhaPrazo,
-      });
+      }).select('id').single();
       if (error) { setErroFilha(`Erro ao salvar: ${error.message}`); return; }
-      setNovaFilhaDesc(''); setNovaFilhaInicio(''); setNovaFilhaPrazo(''); setAdicionandoFilha(false);
+      LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: String((ins as { id?: unknown } | null)?.id ?? meta.id), operacao: 'INSERT',
+        descricao: `Nova meta filha para ${nomeDePessoa(novaFilhaResp)}: ${novaFilhaDesc.trim()}` });
+      setNovaFilhaDesc(''); setNovaFilhaResp(''); setNovaFilhaInicio(''); setNovaFilhaPrazo(''); setAdicionandoFilha(false);
       onUpdate();
     } finally { setSalvandoFilha(false); }
   };
-  // Modal de assumir Projeto
+  // Responsável escolhido pelo gestor: em meta do tipo Projeto, pede o período antes de gravar
+  const [respAlvoId,      setRespAlvoId]      = useState<string | null>(null);
+  const [removendoRespId, setRemovendoRespId] = useState<string | null>(null);
+  const [salvandoResp,    setSalvandoResp]    = useState(false);
   const [modalAssumir,  setModalAssumir]  = useState(false);
   const [formDatas,     setFormDatas]     = useState({ inicio: '', fim: '' });
   const [diasPreview,   setDiasPreview]   = useState<number | null>(null);
@@ -1320,7 +1384,6 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
   const [salvandoDatas, setSalvandoDatas] = useState(false);
   const [editandoDatas,           setEditandoDatas]           = useState(false);
   const [msgAdmin,                setMsgAdmin]                = useState(false);
-  const [confirmandoDesassumir,   setConfirmandoDesassumir]   = useState(false);
   const [formMeta, setFormMeta] = useState({
     descricao: meta.descricao,
     tipo: (meta.tipo === 'atingivel' ? 'recorrente' : (meta.tipo ?? 'recorrente')),
@@ -1364,7 +1427,7 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
   // ── Editar / arquivar meta filha ──────────────────────────────────────────
   const handleEditarFilha = (f: MetaFilhaItem) => {
     setEditandoFilhaId(f.id);
-    setFormFilhaEdit({ descricao: f.descricao, dataInicio: f.data_inicio ?? '', dataFim: f.data_fim ?? '' });
+    setFormFilhaEdit({ descricao: f.descricao, dataInicio: f.data_inicio ?? '', dataFim: f.data_fim ?? '', respId: f.profile_id ?? '' });
   };
 
   const handleSalvarFilhaEdit = async () => {
@@ -1375,6 +1438,8 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
         descricao:   formFilhaEdit.descricao.trim(),
         data_inicio: formFilhaEdit.dataInicio || null,
         data_fim:    formFilhaEdit.dataFim    || null,
+        // Trocar o responsável da filha: só gestor das metas
+        ...(podeAtribuir && formFilhaEdit.respId ? { profile_id: formFilhaEdit.respId } : {}),
       }).eq('id', editandoFilhaId);
       if (error) { alert(`Erro ao salvar: ${error.message}`); return; }
       setEditandoFilhaId(null);
@@ -1417,12 +1482,31 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
   };
 
   const handleConfirmarAssumir = async () => {
-    if (!formDatas.inicio || !formDatas.fim) return;
+    if (!respAlvoId || !formDatas.inicio || !formDatas.fim) return;
     setSalvandoDatas(true);
     try {
-      await onAssumirProjeto(meta.id, formDatas.inicio, formDatas.fim);
+      await onAtribuirProjeto(meta.id, respAlvoId, formDatas.inicio, formDatas.fim);
       setModalAssumir(false);
+      setRespAlvoId(null);
     } finally { setSalvandoDatas(false); }
+  };
+
+  // Gestor escolhe o responsável na lista (no lugar do antigo "Assumir")
+  const handleEscolherResponsavel = async (pid: string) => {
+    if (!pid) return;
+    if (meta.tipo?.toLowerCase() === 'atingivel - projeto') {
+      setRespAlvoId(pid); setFormDatas({ inicio: '', fim: '' }); setDiasPreview(null); setModalAssumir(true);
+      return;
+    }
+    setSalvandoResp(true);
+    try { await onToggleResponsavel(meta.id, pid); } finally { setSalvandoResp(false); }
+  };
+
+  const handleConfirmarRemoverResponsavel = async () => {
+    if (!removendoRespId) return;
+    setSalvandoResp(true);
+    try { await onToggleResponsavel(meta.id, removendoRespId); setRemovendoRespId(null); }
+    finally { setSalvandoResp(false); }
   };
 
   // Admin: atualizar datas de um responsável já assumido
@@ -1495,48 +1579,50 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
             </div>
           );
         })()}
+        {/* Responsáveis da Meta Mãe: todos veem; só o gestor das metas escolhe na lista e remove */}
         {(() => {
           if (meta.status === 'arquivado') return null;
-          const isProjeto = meta.tipo?.toLowerCase() === 'atingivel - projeto';
-          const resps = objetivoResponsaveis.filter(r => r.objetivo_id === meta.id);
-          const ismine = resps.some(r => r.profile_id === currentUserId);
-          const handleAssumir = () => {
-            if (ismine) {
-              // Desassumindo: verificar se usuario tem filhas ativas para pedir confirmação
-              const temFilhasAtivas = filhasDaMeta.some(
-                f => f.profile_id === currentUserId && f.status !== 'arquivado'
-              );
-              if (temFilhasAtivas) {
-                setConfirmandoDesassumir(true);
-              } else {
-                void onToggleResponsavel(meta.id);
-              }
-            } else {
-              // Assumindo: projeto pede datas, outros direto
-              if (isProjeto) {
-                setFormDatas({ inicio: '', fim: '' }); setDiasPreview(null); setModalAssumir(true);
-              } else {
-                void onToggleResponsavel(meta.id);
-              }
-            }
-          };
+          const disponiveis = responsaveis.filter(p => !respsDaMeta.some(r => r.profile_id === p.profile_id));
           return (
-            <div className="flex items-center gap-1 flex-shrink-0">
-              {resps.map(r => {
-                const nome = responsaveis.find(p => p.profile_id === r.profile_id)?.nome ?? '?';
+            <div className="flex items-center gap-1 flex-shrink-0 flex-wrap">
+              {respsDaMeta.map(r => {
+                const nome = nomeDePessoa(r.profile_id);
                 return (
-                  <span key={r.profile_id}
-                    className={`w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center flex-shrink-0 ${r.concluido ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}
-                    title={`${nome}${r.concluido ? ' ✓ concluído' : ''}`}>
-                    {r.concluido ? '✓' : nome.charAt(0).toUpperCase()}
+                  <span key={r.profile_id} className="flex items-center gap-0.5">
+                    <span
+                      className={`w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center flex-shrink-0 ${r.concluido ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}
+                      title={`${nome}${r.concluido ? ' ✓ concluído' : ''}`}>
+                      {r.concluido ? '✓' : nome.charAt(0).toUpperCase()}
+                    </span>
+                    {podeAtribuir && (
+                      <button type="button" disabled={salvandoResp}
+                        onClick={() => setRemovendoRespId(r.profile_id)}
+                        title={`Remover ${nome} desta meta`}
+                        className="text-[10px] text-gray-300 hover:text-red-500 leading-none disabled:opacity-50">×</button>
+                    )}
                   </span>
                 );
               })}
-              <button type="button" onClick={handleAssumir}
-                className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors flex-shrink-0 ${ismine ? 'bg-blue-100 text-blue-700 border-blue-300' : 'text-gray-400 border-gray-200 hover:border-blue-300 hover:text-blue-500'}`}
-                title={ismine ? 'Remover minha responsabilidade' : 'Assumir esta meta'}>
-                {ismine ? '✓ Assumida' : 'Assumir'}
-              </button>
+              {respsDaMeta.length === 0 && (
+                <span className="text-[10px] italic" style={{ color: 'var(--moni-text-tertiary)' }}>sem responsável</span>
+              )}
+              {podeAtribuir && (
+                <select
+                  className="text-[10px] rounded px-1 py-0.5 max-w-[120px]"
+                  style={{
+                    border: 'var(--moni-border-width) solid var(--moni-border-default)',
+                    color: 'var(--moni-text-secondary)',
+                    background: 'var(--moni-surface-0)',
+                    fontFamily: 'var(--moni-font-sans)',
+                  }}
+                  value=""
+                  onChange={e => { void handleEscolherResponsavel(e.target.value); }}
+                  disabled={salvandoResp}
+                  title="Escolher o responsável por esta meta">
+                  <option value="">+ Responsável</option>
+                  {disponiveis.map(p => <option key={p.profile_id} value={p.profile_id}>{p.nome}</option>)}
+                </select>
+              )}
             </div>
           );
         })()}
@@ -1551,11 +1637,11 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
             <button type="button" onClick={() => setEditandoMeta(v => !v)} title="Editar meta"
               className={`text-sm transition-colors ${editandoMeta ? 'text-blue-600' : 'text-blue-400 hover:text-blue-600'}`}>✎</button>
           )}
-          {isAdmin && meta.status !== 'arquivado' && (
+          {podeEditarMeta && meta.status !== 'arquivado' && (
             <button type="button" onClick={() => setConfirmExcl(true)} title="Arquivar meta"
               className="text-amber-400 hover:text-amber-600 text-[13px] transition-colors">🗂</button>
           )}
-          {isAdmin && meta.status === 'arquivado' && (
+          {podeEditarMeta && meta.status === 'arquivado' && (
             <button type="button" onClick={() => void handleAbrirMeta()} title="Abrir meta"
               className="text-[10px] text-blue-500 hover:text-blue-700 transition-colors">Abrir</button>
           )}
@@ -1578,31 +1664,38 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
         </div>
       )}
 
-      {/* Confirmação desassumir — arquiva filhas do usuário */}
-      {confirmandoDesassumir && (
-        <div className="flex items-center gap-2 px-3 py-2 text-xs bg-amber-50 border-b border-amber-100 flex-wrap">
-          <span className="flex-1 text-amber-800 font-medium">
-            Suas metas filhas serão arquivadas ao desassumir. Deseja continuar?
+      {/* Confirmação de remover responsável — arquiva as metas filhas da pessoa nesta meta */}
+      {removendoRespId && (
+        <div className="flex items-center gap-2 px-3 py-2 text-xs flex-wrap"
+          style={{
+            background: 'var(--moni-status-attention-bg)',
+            color: 'var(--moni-status-attention-text)',
+            borderBottom: 'var(--moni-border-width) solid var(--moni-status-attention-border)',
+          }}>
+          <span className="flex-1 font-medium">
+            Remover {nomeDePessoa(removendoRespId)} desta meta? As metas filhas dessa pessoa nesta meta serão arquivadas.
           </span>
           <button
             type="button"
-            onClick={() => { setConfirmandoDesassumir(false); void onToggleResponsavel(meta.id); }}
-            className="font-semibold text-amber-800 hover:text-amber-900 transition-colors">
-            Sim, desassumir
+            disabled={salvandoResp}
+            onClick={() => void handleConfirmarRemoverResponsavel()}
+            className="font-semibold transition-colors disabled:opacity-50">
+            {salvandoResp ? '…' : 'Sim, remover'}
           </button>
           <button
             type="button"
-            onClick={() => setConfirmandoDesassumir(false)}
-            className="text-gray-500 hover:text-gray-700 transition-colors">
+            onClick={() => setRemovendoRespId(null)}
+            style={{ color: 'var(--moni-text-tertiary)' }}
+            className="transition-colors">
             Cancelar
           </button>
         </div>
       )}
 
-      {/* Modal: Assumir Projeto (date pickers) */}
-      {modalAssumir && (
+      {/* Responsável de meta Projeto: período de execução (date pickers) */}
+      {modalAssumir && respAlvoId && (
         <div className="px-3 py-2.5 bg-purple-50 border-b border-purple-100 flex flex-col gap-2">
-          <p className="text-[10px] font-semibold text-purple-700">Definir período de execução</p>
+          <p className="text-[10px] font-semibold text-purple-700">Definir período de execução · {nomeDePessoa(respAlvoId)}</p>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-0.5">
               <label className="text-[10px] text-gray-500">Data de início</label>
@@ -1621,11 +1714,12 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
             </p>
           )}
           <div className="flex gap-2 justify-end">
-            <button type="button" onClick={() => setModalAssumir(false)} className="text-xs text-gray-500 hover:text-gray-700">Cancelar</button>
+            <button type="button" onClick={() => { setModalAssumir(false); setRespAlvoId(null); }} className="text-xs text-gray-500 hover:text-gray-700">Cancelar</button>
             <button type="button" onClick={handleConfirmarAssumir}
               disabled={!formDatas.inicio || !formDatas.fim || formDatas.fim < formDatas.inicio || salvandoDatas}
-              className="text-xs px-3 py-1 bg-purple-600 text-white rounded disabled:opacity-50 hover:bg-purple-700">
-              {salvandoDatas ? 'Assumindo...' : 'Assumir'}
+              className="text-xs px-3 py-1 rounded disabled:opacity-50"
+              style={{ background: 'var(--moni-navy-800)', color: 'var(--moni-text-inverse)', borderRadius: 'var(--moni-radius-md)' }}>
+              {salvandoDatas ? 'Salvando...' : 'Definir responsável'}
             </button>
           </div>
         </div>
@@ -1651,6 +1745,17 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
                     value={formFilhaEdit.descricao}
                     onChange={e => setFormFilhaEdit(p => ({ ...p, descricao: e.target.value }))}
                     autoFocus />
+                  {podeAtribuir && (
+                    <div className="flex flex-col gap-0.5">
+                      <label className="text-[10px] text-gray-500">Responsável</label>
+                      <select className="w-full text-xs border border-gray-300 rounded px-2 py-1"
+                        value={formFilhaEdit.respId}
+                        onChange={e => setFormFilhaEdit(p => ({ ...p, respId: e.target.value }))}>
+                        {opcoesResponsavelFilha(formFilhaEdit.respId)}
+                      </select>
+                      {avisoSemVinculoMae(formFilhaEdit.respId)}
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="flex flex-col gap-0.5">
                       <label className="text-[10px] text-gray-500">Início</label>
@@ -1829,9 +1934,9 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
         </div>
       )}
 
-      {/* + Adicionar meta filha — disponível para quem assumiu a meta */}
+      {/* + Adicionar meta filha — só gestor das metas, que escolhe o responsável */}
       {(() => {
-        if (!podeEditarFilha) return null;
+        if (!podeCriarFilha) return null;
         if (meta.status === 'arquivado' || meta.status === 'concluido') return null;
         return (
           <div className="px-3 py-2 border-t border-gray-100">
@@ -1845,6 +1950,15 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
                   onChange={e => setNovaFilhaDesc(e.target.value)}
                   autoFocus
                 />
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-gray-500">Responsável *</label>
+                  <select className="w-full text-xs border border-gray-300 rounded px-2 py-1.5"
+                    value={novaFilhaResp}
+                    onChange={e => { setNovaFilhaResp(e.target.value); setErroFilha(null); }}>
+                    {opcoesResponsavelFilha(novaFilhaResp)}
+                  </select>
+                  {avisoSemVinculoMae(novaFilhaResp)}
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex flex-col gap-0.5">
                     <label className="text-[10px] text-gray-500">Início *</label>
@@ -1881,7 +1995,7 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
                 })()}
                 {erroFilha && <p className="text-[10px] text-red-500">{erroFilha}</p>}
                 <div className="flex gap-2 justify-end">
-                  <button type="button" onClick={() => { setAdicionandoFilha(false); setNovaFilhaDesc(''); setNovaFilhaInicio(''); setNovaFilhaPrazo(''); setErroFilha(null); }}
+                  <button type="button" onClick={() => { setAdicionandoFilha(false); setNovaFilhaDesc(''); setNovaFilhaResp(''); setNovaFilhaInicio(''); setNovaFilhaPrazo(''); setErroFilha(null); }}
                     className="text-xs text-gray-500 hover:text-gray-700">Cancelar</button>
                   <button type="button" onClick={() => { void handleSalvarFilha(); }} disabled={salvandoFilha}
                     className="text-xs px-3 py-1 bg-blue-500 text-white rounded disabled:opacity-50 hover:bg-blue-600">
@@ -1890,7 +2004,12 @@ function MetaComIndicadores({ meta, indicadores, responsaveis, isAdmin, areaId, 
                 </div>
               </div>
             ) : (
-              <button type="button" onClick={() => setAdicionandoFilha(true)}
+              <button type="button"
+                onClick={() => {
+                  // Meta com um único responsável: já vem escolhido
+                  setNovaFilhaResp(respsDaMeta.length === 1 ? respsDaMeta[0].profile_id : '');
+                  setAdicionandoFilha(true);
+                }}
                 className="text-[10px] text-blue-500 hover:text-blue-700 transition-colors">
                 + Adicionar meta filha
               </button>
@@ -2696,11 +2815,19 @@ function FormNovaMeta({ areaId, responsaveis, onSalvo, mes }: {
     tipo: 'recorrente',
     respId: '',
     isChave: false,
+    inicio: '',
+    fim: '',
   });
   const set = (k: string, v: string) => { setForm(p => ({ ...p, [k]: v })); setErroForm(''); };
+  // Responsável escolhido em meta Projeto: o período é obrigatório (mesma regra do antigo "Assumir")
+  const pedePeriodo = Boolean(form.respId) && form.tipo === 'atingivel - projeto';
 
   const handleSalvar = async () => {
     if (!form.descricao.trim()) { setErroForm('Informe a descrição da meta.'); return; }
+    if (pedePeriodo) {
+      if (!form.inicio || !form.fim) { setErroForm('Informe início e entrega do projeto para o responsável escolhido.'); return; }
+      if (form.fim < form.inicio) { setErroForm('A data de entrega deve ser igual ou posterior ao início.'); return; }
+    }
     setSalvando(true);
     try {
       const { data: ins, error: e } = await supabase.from('objetivos')
@@ -2720,7 +2847,21 @@ function FormNovaMeta({ areaId, responsaveis, onSalvo, mes }: {
       const metaId = (ins as { id: string }).id;
       LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: metaId,
         operacao: 'INSERT', descricao: `Nova meta no Plano Boné Day: ${form.descricao}` });
-      setForm({ descricao: '', tipo: 'recorrente', respId: '', isChave: false });
+      // O responsável escolhido já fica vinculado à meta (é o vínculo que TO DO & Planning lê)
+      if (form.respId) {
+        let periodo: { data_inicio: string; data_fim: string; dias_uteis: number | null } | null = null;
+        if (pedePeriodo) {
+          const { data: dias } = await supabase.rpc('calcular_dias_uteis', { data_inicio: form.inicio, data_fim: form.fim });
+          periodo = { data_inicio: form.inicio, data_fim: form.fim, dias_uteis: typeof dias === 'number' ? dias : null };
+        }
+        const { error: eResp } = await supabase.from('objetivo_responsaveis')
+          .insert({ objetivo_id: metaId, profile_id: form.respId, ...(periodo ?? {}) });
+        if (eResp) {
+          console.error('[NovaMeta] responsável', eResp);
+          alert(`A meta foi criada, mas não foi possível definir o responsável: ${msgErroResponsavel(eResp)}.`);
+        }
+      }
+      setForm({ descricao: '', tipo: 'recorrente', respId: '', isChave: false, inicio: '', fim: '' });
       setAberto(false); onSalvo();
     } finally { setSalvando(false); }
   };
@@ -2751,6 +2892,21 @@ function FormNovaMeta({ areaId, responsaveis, onSalvo, mes }: {
           </select>
         )}
       </div>
+      {/* Período do projeto: pedido quando já há responsável escolhido */}
+      {pedePeriodo && (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-0.5">
+            <label className="text-[10px] text-gray-500">Início *</label>
+            <input type="date" className="text-xs border border-gray-300 rounded px-2 py-1.5"
+              value={form.inicio} onChange={e => set('inicio', e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <label className="text-[10px] text-gray-500">Entrega *</label>
+            <input type="date" className="text-xs border border-gray-300 rounded px-2 py-1.5"
+              value={form.fim} onChange={e => set('fim', e.target.value)} />
+          </div>
+        </div>
+      )}
       {/* Meta chave */}
       <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
         <input type="checkbox" checked={form.isChave}
@@ -2851,6 +3007,42 @@ function PreBoneDayPageContent() {
       setIsTeam(role === 'team');
     })();
   }, [supabase]);
+
+  // ── Permissões das metas (Meta Mãe e Meta Filha) ──────────────────────────
+  // Indicadores e Agenda Macro continuam pelas regras de antes (isAdmin / usuário logado).
+  const isGestor   = isGestorMetas(currentUserId);       // abre metas e escolhe responsáveis, em qualquer mês
+  const regraNova  = regraNovaMetas(mes);                // jan/2027 em diante: só gestor edita, arquiva e reabre
+  const podeGerirMeta   = regraNova ? isGestor : Boolean(isAdmin);
+  const podeEditarFilha = regraNova ? isGestor : (Boolean(isAdmin) || isTeam);
+
+  // Pessoas de outras áreas, para o gestor escolher o responsável de Meta Filha de Sinergia
+  const [pessoasAtivas, setPessoasAtivas] = useState<{ profile_id: string; nome: string; area_id: string }[]>([]);
+  useEffect(() => {
+    if (!isGestor) return;
+    void (async () => {
+      const { data } = await supabase.from('area_pessoas')
+        .select('profile_id, nome, area_id')
+        .eq('ativo', true)
+        .not('profile_id', 'is', null)
+        .order('nome');
+      setPessoasAtivas((data ?? []) as { profile_id: string; nome: string; area_id: string }[]);
+    })();
+  }, [supabase, isGestor]);
+  const pessoasOutrasAreas = useMemo<ResponsavelItem[]>(() => {
+    const daArea = new Set([
+      ...responsaveis.map(r => r.profile_id),
+      ...pessoasAtivas.filter(p => p.area_id === areaId).map(p => p.profile_id),
+    ]);
+    const vistos = new Set<string>();
+    const lista: ResponsavelItem[] = [];
+    for (const p of pessoasAtivas) {
+      if (daArea.has(p.profile_id) || vistos.has(p.profile_id)) continue;
+      vistos.add(p.profile_id);
+      const areaNome = areas.find(a => a.id === p.area_id)?.nome?.trim();
+      lista.push({ profile_id: p.profile_id, nome: areaNome ? `${p.nome} (${areaNome})` : p.nome });
+    }
+    return lista;
+  }, [pessoasAtivas, responsaveis, areas, areaId]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const handleRelançar = useCallback(async (id: string) => {
@@ -3056,24 +3248,30 @@ function PreBoneDayPageContent() {
     recarregar();
   }, [supabase, areaId, effectiveProfileId, mes, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleToggleResponsavel = useCallback(async (objetivoId: string) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const jaExiste = objetivoResponsaveis.some(r => r.objetivo_id === objetivoId && r.profile_id === user.id);
+  // Gestor das metas define ou remove o responsável de uma Meta Mãe (no lugar do antigo "Assumir")
+  const handleToggleResponsavel = useCallback(async (objetivoId: string, profileId: string) => {
+    if (!isGestor || !profileId) return;
+    const jaExiste = objetivoResponsaveis.some(r => r.objetivo_id === objetivoId && r.profile_id === profileId);
+    const nomeResp = responsaveis.find(r => r.profile_id === profileId)?.nome ?? profileId;
 
     if (jaExiste) {
       // Remove responsabilidade
-      await supabase.from('objetivo_responsaveis').delete()
-        .eq('objetivo_id', objetivoId).eq('profile_id', user.id);
+      const { error: eDel } = await supabase.from('objetivo_responsaveis').delete()
+        .eq('objetivo_id', objetivoId).eq('profile_id', profileId);
+      if (eDel) {
+        console.error('[Remover Responsável]', eDel);
+        alert(`Erro ao remover o responsável: ${eDel.message}`);
+        return;
+      }
 
-      // Arquiva filhas criadas por este usuário nesta meta (sem afetar outros usuários)
+      // Arquiva as filhas desta pessoa nesta meta (sem afetar as de outras pessoas)
       await supabase.from('objetivos')
         .update({ status: 'arquivado' })
         .eq('objetivo_pai_id', objetivoId)
-        .eq('profile_id', user.id)
+        .eq('profile_id', profileId)
         .neq('status', 'arquivado');
 
-      const restantes = objetivoResponsaveis.filter(r => r.objetivo_id === objetivoId && r.profile_id !== user.id);
+      const restantes = objetivoResponsaveis.filter(r => r.objetivo_id === objetivoId && r.profile_id !== profileId);
       if (restantes.length === 0) {
         await (supabase.from('indicadores') as any).update({ profile_id: null }).eq('objetivo_id', objetivoId); // eslint-disable-line
       } else if (restantes.length === 1) {
@@ -3083,40 +3281,48 @@ function PreBoneDayPageContent() {
           await supabase.from('indicadores').update({ profile_id: unico }).in('id', indsObj.map(i => i.id));
         }
       }
+      LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: objetivoId, operacao: 'UPDATE',
+        descricao: `Responsável removido da meta pelo gestor: ${nomeResp}` });
     } else {
-      // Restaura filhas arquivadas deste usuário nesta meta (criadas antes de desassumir)
+      const { error } = await supabase.from('objetivo_responsaveis').insert({ objetivo_id: objetivoId, profile_id: profileId });
+      if (error) {
+        console.error('[Definir Responsável]', error);
+        alert(`Não foi possível definir o responsável: ${msgErroResponsavel(error)}.`);
+        return;
+      }
+
+      // Restaura as filhas desta pessoa nesta meta, arquivadas quando ela saiu da meta
       await supabase.from('objetivos')
         .update({ status: 'ativo' })
         .eq('objetivo_pai_id', objetivoId)
-        .eq('profile_id', user.id)
+        .eq('profile_id', profileId)
         .eq('status', 'arquivado');
 
-      const { error } = await supabase.from('objetivo_responsaveis').insert({ objetivo_id: objetivoId, profile_id: user.id });
-      if (error) {
-        console.error('[Toggle Responsável]', error);
-        alert(`Erro ao assumir meta: ${error.message}`);
-        return;
-      }
+      LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: objetivoId, operacao: 'UPDATE',
+        descricao: `Responsável definido pelo gestor: ${nomeResp}` });
     }
     recarregar();
-  }, [supabase, objetivoResponsaveis, indicadores, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [supabase, isGestor, objetivoResponsaveis, responsaveis, indicadores, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleAssumirProjeto = useCallback(async (objetivoId: string, dataInicio: string, dataFim: string) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+  // Meta do tipo Projeto: o gestor define o responsável já com o período de execução
+  const handleAtribuirProjeto = useCallback(async (objetivoId: string, profileId: string, dataInicio: string, dataFim: string) => {
+    if (!isGestor || !profileId) return;
     const { data: dias } = await supabase.rpc('calcular_dias_uteis', { data_inicio: dataInicio, data_fim: dataFim });
     const diasUteis = typeof dias === 'number' ? dias : null;
     const { error } = await supabase.from('objetivo_responsaveis').insert({
-      objetivo_id: objetivoId, profile_id: user.id,
+      objetivo_id: objetivoId, profile_id: profileId,
       data_inicio: dataInicio, data_fim: dataFim, dias_uteis: diasUteis,
     });
     if (error) {
-      console.error('[Assumir Projeto]', error);
-      alert(`Erro ao assumir meta: ${error.message}`);
+      console.error('[Definir Responsável Projeto]', error);
+      alert(`Não foi possível definir o responsável: ${msgErroResponsavel(error)}.`);
       return;
     }
+    const nomeResp = responsaveis.find(r => r.profile_id === profileId)?.nome ?? profileId;
+    LOG({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: objetivoId, operacao: 'UPDATE',
+      descricao: `Responsável definido pelo gestor (projeto, ${dataInicio} a ${dataFim}): ${nomeResp}` });
     recarregar();
-  }, [supabase, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [supabase, isGestor, responsaveis, recarregar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mesLabel = monthOptions.find(o => o.value === mes)?.label ?? mes;
 
@@ -3161,8 +3367,8 @@ function PreBoneDayPageContent() {
         </div>
       ) : (
         <>
-          {/* ── Bloco 0: Metas Concluídas do mês — visível apenas para admin ─── */}
-          {Boolean(isAdmin) && <section className="rounded-xl border border-green-200 bg-green-50 shadow-sm overflow-hidden">
+          {/* ── Bloco 0: Metas Concluídas do mês — admin; de jan/2027 em diante, só gestor das metas ─── */}
+          {podeGerirMeta && <section className="rounded-xl border border-green-200 bg-green-50 shadow-sm overflow-hidden">
             <button type="button"
               className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-green-100 transition-colors"
               onClick={() => setBloco0Open(v => !v)}>
@@ -3204,8 +3410,8 @@ function PreBoneDayPageContent() {
             )}
           </section>}
 
-          {/* ── Bloco 1: Metas não concluídas — visível apenas para admin ───── */}
-          {Boolean(isAdmin) && <section className="rounded-xl border border-amber-200 bg-amber-50 shadow-sm overflow-hidden">
+          {/* ── Bloco 1: Metas não concluídas — admin; de jan/2027 em diante, só gestor das metas ───── */}
+          {podeGerirMeta && <section className="rounded-xl border border-amber-200 bg-amber-50 shadow-sm overflow-hidden">
             <button type="button"
               className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-amber-100 transition-colors"
               onClick={() => setBloco1Open(v => !v)}>
@@ -3227,7 +3433,8 @@ function PreBoneDayPageContent() {
                   <div className="flex flex-col gap-2">
                     {metasNaoConcluidas.map(meta => (
                       <MetaNaoConcluida key={meta.id} meta={meta}
-                        podeRelançar={Boolean(isAdmin)}
+                        podeRelançar={isGestor}
+                        podeArquivar={podeGerirMeta}
                         onRelançar={handleRelançar}
                         onArquivar={handleArquivarMeta} />
                     ))}
@@ -3272,15 +3479,19 @@ function PreBoneDayPageContent() {
                       objetivoResponsaveis={objetivoResponsaveis}
                       currentUserId={currentUserId}
                       currentUserEmail={currentUserEmail}
-                      podeEditarMeta={Boolean(isAdmin)}
-                      podeEditarFilha={Boolean(isAdmin) || isTeam}
+                      podeEditarMeta={podeGerirMeta}
+                      podeEditarFilha={podeEditarFilha}
+                      podeCriarFilha={isGestor}
+                      podeAtribuir={isGestor}
+                      pessoasOutrasAreas={pessoasOutrasAreas}
                       historicoPrazo={prazoHistorico}
                       onToggleResponsavel={handleToggleResponsavel}
-                      onAssumirProjeto={handleAssumirProjeto}
+                      onAtribuirProjeto={handleAtribuirProjeto}
                     />
                   ))
                 )}
-                {isAdmin && areaId && (
+                {/* Abrir Meta Mãe: só gestor das metas, em qualquer mês */}
+                {isGestor && areaId && (
                   <FormNovaMeta areaId={areaId} responsaveis={responsaveis} onSalvo={() => { recarregar(); void triggerSnapshot(); }} mes={mes} />
                 )}
               </div>
@@ -3343,11 +3554,14 @@ function PreBoneDayPageContent() {
                             objetivoResponsaveis={objetivoResponsaveis}
                             currentUserId={currentUserId}
                             currentUserEmail={currentUserEmail}
-                            podeEditarMeta={Boolean(isAdmin)}
-                            podeEditarFilha={Boolean(isAdmin) || isTeam}
+                            podeEditarMeta={podeGerirMeta}
+                            podeEditarFilha={podeEditarFilha}
+                            podeCriarFilha={isGestor}
+                            podeAtribuir={isGestor}
+                            pessoasOutrasAreas={pessoasOutrasAreas}
                             historicoPrazo={prazoHistorico}
                             onToggleResponsavel={handleToggleResponsavel}
-                            onAssumirProjeto={handleAssumirProjeto}
+                            onAtribuirProjeto={handleAtribuirProjeto}
                           />
                         ))}
                       </div>
