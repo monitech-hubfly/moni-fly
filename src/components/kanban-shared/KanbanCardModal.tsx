@@ -137,6 +137,10 @@ import { filterOperacoesCalculadoraFases } from '@/lib/kanban/operacoes-fase-slu
 import { filterPortfolioCalculadoraFases } from '@/lib/kanban/portfolio-fase-slugs';
 import { PRE_BATALHA_INSTRUCOES_FASE, PRE_BATALHA_TEXTO_EXPLICATIVO_RANKING } from '@/lib/kanban/pre-batalha-checklist';
 import { kanbanExibeSecaoCondominioSidebar } from '@/lib/kanban/kanban-secao-condominio';
+import {
+  kanbanOcultaSecaoModal,
+  type SecaoModalCard,
+} from '@/lib/kanban/kanban-card-modal-secoes';
 import { fetchCondominioRowById } from '@/lib/condominios';
 import {
   condominioPrazosSlaFromRow,
@@ -5058,6 +5062,8 @@ export function KanbanCardModal({
     card.kanban_id === KANBAN_IDS.VCL_NAO_VENDIDOS ||
     card.kanban_id === KANBAN_IDS.VCL_VENDIDOS ||
     card.kanban_id === KANBAN_IDS.VCL_SHOWROOM;
+  const secaoModalOculta = (secao: SecaoModalCard) =>
+    kanbanOcultaSecaoModal(card.kanban_id, secao);
   const cardIdDadosLoteador =
     fonteDadosLaterais?.tipo === 'loteador' && fonteDadosLaterais.cardIdFonte
       ? fonteDadosLaterais.cardIdFonte
@@ -6641,15 +6647,15 @@ export function KanbanCardModal({
             )}
             </div>
             </>
-            ) : abaCentro === 'formulario' && formularioRespostaId ? (
+            ) : abaCentro === 'formulario' && formularioRespostaId && !secaoModalOculta('formularios') ? (
               <FormularioRespostaPainel respostaId={formularioRespostaId} onVoltar={voltarPainelDetalhes} />
-            ) : abaCentro === 'corretores' ? (
+            ) : abaCentro === 'corretores' && !secaoModalOculta('corretores') ? (
               <KanbanCardCorretoresPainel
                 cardId={card.id}
                 onVoltar={voltarPainelDetalhes}
                 onAlterou={() => setCorretoresPainelTick((t) => t + 1)}
               />
-            ) : abaCentro === 'calculadora' ? (
+            ) : abaCentro === 'calculadora' && !secaoModalOculta('calculadora') ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <button
                 type="button"
@@ -7101,7 +7107,7 @@ export function KanbanCardModal({
                   ) : null}
                 </div>
               ) : null}
-              {!portalFrank && card.fase_id && (
+              {!portalFrank && card.fase_id && !secaoModalOculta('gerarLink') && (
                 <div className="mt-3">
                   {linkCandidato ? (
                     <div className="flex items-center gap-2">
@@ -7168,6 +7174,7 @@ export function KanbanCardModal({
               )}
             </div>
 
+            {!secaoModalOculta('comentarios') ? (
             <div className="mt-auto border-t pt-4" style={{ borderColor: 'var(--moni-kanban-bd)' }}>
               {/* Abas comentários / e-mail */}
               <div className="moni-kanban-drawer-tabs mb-3">
@@ -7462,6 +7469,7 @@ export function KanbanCardModal({
                 )}
               </div>
             </div>
+            ) : null}
             </>
             )}
           </div>
@@ -7488,6 +7496,7 @@ export function KanbanCardModal({
                     readOnly={ocultarGestaoCard}
                   />
                 </PainelLateralSecao>
+                {!secaoModalOculta('responsavelDaFase') ? (
                 <PainelLateralSecao titulo={RESPONSAVEL_DA_FASE_CHECKLIST_LABEL}>
                   <ResponsavelDaFaseSidebar
                     cardId={card.id}
@@ -7496,11 +7505,13 @@ export function KanbanCardModal({
                     onAlterado={onResponsavelDaFaseAlterado}
                   />
                 </PainelLateralSecao>
+                ) : null}
               </>
             ) : null}
 
             {mostrarColunaAcoesLateral ? (
             <>
+            {!secaoModalOculta('tags') ? (
             <PainelLateralSecao titulo="Tags">
               <div className="mb-1.5 flex flex-wrap gap-1">
                 {tagsCard.map((t) => {
@@ -7631,6 +7642,7 @@ export function KanbanCardModal({
             </div>
               ) : null}
             </PainelLateralSecao>
+            ) : null}
 
             {exibirBlocoDesarquivar ? (
               <PainelLateralSecao titulo="Desarquivar">
@@ -8084,7 +8096,7 @@ export function KanbanCardModal({
                 {totalCardsSyncGrupo === 1 ? '' : 's'}. Alterações neste painel refletem em todos.
               </p>
             ) : null}
-            {secaoHead(
+            {!secaoModalOculta('cronologia') ? secaoHead(
               'cronologia',
               'ID e datas do funil',
               <div className="space-y-2">
@@ -8129,7 +8141,7 @@ export function KanbanCardModal({
                   </div>
                 </div>
               </div>,
-            )}
+            ) : null}
             {exibirDadosLoteadorPersistente
               ? secaoHead(
                   'loteador',
@@ -8189,7 +8201,7 @@ export function KanbanCardModal({
                     }}
                   />,
                 )
-              : !exibirDadosLoteadorPersistente
+              : !exibirDadosLoteadorPersistente && !secaoModalOculta('franqueado')
                 ? secaoHead(
               'franqueado',
               'Dados do Franqueado',
@@ -8385,7 +8397,7 @@ export function KanbanCardModal({
                   }}
                 />,
               )}
-            {!exibirDadosLoteadorPersistente && secaoHead(
+            {!exibirDadosLoteadorPersistente && !secaoModalOculta('novoNegocio') && secaoHead(
               'novoNegocio',
               'Dados do Negócio',
               ehFunilFunding && !isLegado ? (
@@ -8930,7 +8942,7 @@ export function KanbanCardModal({
                   <KanbanCardModalListaLotes cardId={card.id} />,
                 )
               : null}
-            {secaoHead(
+            {!secaoModalOculta('simulacoesImob') ? secaoHead(
               'simulacoesImob',
               'Modelo e Simulações IMOB',
               <KanbanCardModalSimulacoesImob
@@ -8945,7 +8957,7 @@ export function KanbanCardModal({
                   negocioDraft.produto_modelo_casa || proc?.produto_modelo_casa || ''
                 }
               />,
-            )}
+            ) : null}
             {/* Entrada do template/ofertas moveu para Modelo e Simulações IMOB. Código preservado. */}
             {false &&
             exibirDadosLoteadorPersistente && (modalSessao.ehAdminOuTeam || staffPeloContexto)
@@ -8955,7 +8967,7 @@ export function KanbanCardModal({
                   <KanbanCardModalSimuladorPagamentos cardId={cardIdDadosLoteador} />,
                 )
               : null}
-            {!exibirDadosLoteadorPersistente && secaoHead(
+            {!exibirDadosLoteadorPersistente && !secaoModalOculta('dadosEmpresas') && secaoHead(
               'dadosEmpresas',
               'Dados das Empresas',
               <KanbanCardModalEmpresas
@@ -8968,7 +8980,7 @@ export function KanbanCardModal({
                 onSalvo={() => void loadCard({ silencioso: true })}
               />,
             )}
-            {secaoHead(
+            {!secaoModalOculta('preObra') ? secaoHead(
               'preObra',
               'Dados Pré Obra',
               <KanbanCardModalDadosPreObraOperacoes
@@ -8983,8 +8995,8 @@ export function KanbanCardModal({
                 salvando={salvandoPreObra}
                 podeEditar={!ocultarGestaoCard && modalSessao.ehAdminOuTeam && !isLegado}
               />,
-            )}
-            {secaoHead(
+            ) : null}
+            {!secaoModalOculta('credito') ? secaoHead(
               'credito',
               'Crédito',
               <KanbanCardModalCreditoSessao
@@ -9011,8 +9023,8 @@ export function KanbanCardModal({
                 salvando={salvandoCredito}
                 podeEditar={!ocultarGestaoCard && modalSessao.ehAdminOuTeam && !isLegado}
               />,
-            )}
-            {!exibirDadosLoteadorPersistente && secaoHeadPainelCentroCalculadora()}
+            ) : null}
+            {!exibirDadosLoteadorPersistente && !secaoModalOculta('calculadora') && secaoHeadPainelCentroCalculadora()}
             {exibirSecaoDocumentacaoCreditoObra
               ? secaoHead(
                   'documentacaoCreditoObra',
@@ -9041,7 +9053,7 @@ export function KanbanCardModal({
             ) : null}
             {secaoHeadPainelProximas('Próximas atividades')}
             {secaoHeadPainelCentro('Chamados')}
-            {secaoHead(
+            {!secaoModalOculta('relacionamentos') ? secaoHead(
               'relacionamentos',
               'Vínculos',
               <div className="space-y-3">
@@ -9072,8 +9084,8 @@ export function KanbanCardModal({
                   }
                 />
               </div>,
-            )}
-            {card?.id && !portalFrank
+            ) : null}
+            {card?.id && !portalFrank && !secaoModalOculta('formularios')
               ? secaoHead(
                   'formularios',
                   'Formulários',
@@ -9085,7 +9097,7 @@ export function KanbanCardModal({
                   />,
                 )
               : null}
-            {card?.id && staffPeloContexto && !portalFrank ? (
+            {card?.id && staffPeloContexto && !portalFrank && !secaoModalOculta('corretores') ? (
               <KanbanCardCorretoresSecao
                 key={card.id}
                 cardId={card.id}
@@ -9094,7 +9106,7 @@ export function KanbanCardModal({
                 refreshKey={corretoresPainelTick}
               />
             ) : null}
-            {card && (
+            {card && !secaoModalOculta('checklistLivre') ? (
               <ChecklistCard
                 cardId={card.id}
                 userId={modalSessao.userId}
@@ -9107,7 +9119,7 @@ export function KanbanCardModal({
                 negocioEspelho={negocioEspelhoChecklist}
                 structuralRefreshKey={`${card.fase_id}-${historico.length}-${condominioTick}`}
               />
-            )}
+            ) : null}
             <div
               className="overflow-hidden rounded-lg bg-white"
               style={{
