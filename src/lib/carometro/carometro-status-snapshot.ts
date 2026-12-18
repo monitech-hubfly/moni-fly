@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isoWeek } from '@/utils/periodos';
-import { avaliarMetaMae, tierFilha } from '@/lib/carometro/scoring-utils';
+import {
+  avaliarMetaMae,
+  dataBrasilia,
+  diasEntreDatas,
+  segundaDaSemana,
+  tierFilha,
+} from '@/lib/carometro/scoring-utils';
 
 // ── Tipos de evidência (espelhados em useMeuCarometro.ts) ────────────────────
 export type SireneTopicoDetalhe = {
@@ -44,9 +50,8 @@ export type IndicadorDetalhe = {
 
 function calcTierSirene(prazo: string | null, updatedAt: string | null): { tier: string; credito: number } {
   if (!prazo || !updatedAt) return { tier: 'no_prazo', credito: 100 };
-  const prazoDate = new Date(prazo + 'T00:00:00');
-  const concDate  = new Date(updatedAt.slice(0, 10) + 'T00:00:00');
-  const dias = Math.floor((concDate.getTime() - prazoDate.getTime()) / 86_400_000);
+  // Dia de Brasília da conclusão: concluir depois das 21h não conta como dia seguinte (UTC).
+  const dias = diasEntreDatas(dataBrasilia(updatedAt), prazo);
   if (dias <= 0)  return { tier: 'no_prazo', credito: 100 };
   if (dias <= 6)  return { tier: 'T1',      credito: 75 };
   if (dias <= 14) return { tier: 'T2',      credito: 50 };
@@ -67,15 +72,13 @@ export async function gerarSnapshotCarometro(
   nomeUsuario: string | null,
   data: Date,
 ) {
-  const hoje    = data;
-  const hojeStr = hoje.toISOString().slice(0, 10);
+  // "Hoje" é o dia civil de Brasília: depois das 21h o servidor (UTC) já está no dia seguinte.
+  const hojeStr = dataBrasilia(data);
+  const hoje    = new Date(hojeStr + 'T00:00:00');
   void nomeUsuario; // parâmetro mantido por compatibilidade com callers existentes
 
   // ── Sirene ─────────────────────────────────────────────────────────────────
-  const dowSnap = hoje.getDay() || 7;
-  const semanaInicioSnap = new Date(hoje);
-  semanaInicioSnap.setDate(hoje.getDate() - (dowSnap - 1));
-  const semanaInicioSnapStr = semanaInicioSnap.toISOString().slice(0, 10);
+  const semanaInicioSnapStr = segundaDaSemana(hojeStr);
 
   const [topicosAbertosSnap, topicosConcluidosSnap] = await Promise.all([
     db.from('sirene_topicos')
@@ -224,9 +227,7 @@ export async function gerarSnapshotCarometro(
       return {
         id: t.id, chamado_id: t.chamado_id, nome: t.nome, prazo: p,
         status: t.status, tipo: 'concluido' as const,
-        dias_atraso: p ? (diasAtraso(t.updated_at ? t.updated_at.slice(0,10) : hojeStr + 'T00:00:00', new Date(p + 'T00:00:00')) !== null
-          ? Math.floor((new Date(t.updated_at?.slice(0,10) ?? hojeStr).getTime() - new Date(p).getTime()) / 86_400_000)
-          : null) : null,
+        dias_atraso: p ? diasEntreDatas(t.updated_at ? dataBrasilia(t.updated_at) : hojeStr, p) : null,
         tier, credito, updated_at: t.updated_at,
       };
     }),
@@ -403,7 +404,7 @@ export async function gerarSnapshotCarometro(
             concluido_em: concluidoEm,
             ano: anoAtualInd,
             mes: mesNumInd,
-            hoje,
+            hoje: data, // instante real: avaliarMetaMae converte para o dia de Brasília
           });
 
           const da = avaliacao.diasAtraso;

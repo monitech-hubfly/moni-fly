@@ -6,8 +6,12 @@ import { isoWeek, isoWeekYear } from '@/utils/periodos';
 import { useSimulacaoUsuario } from '@/components/carometro/todo/SeletorUsuarioAdmin';
 import {
   avaliarMetaMae,
+  dataBrasilia,
+  diasEntreDatas,
   resultadoCicloPorSemanas,
+  segundaDaSemana,
   tierFilha,
+  tierPorDias,
   umaNotaPorDia,
 } from '@/lib/carometro/scoring-utils';
 import type { FotoDiaria } from '@/lib/carometro/scoring-utils';
@@ -128,15 +132,13 @@ export type UseMeuCarometroResult = {
 };
 
 
-function getDiasSemanAtual(): string[] {
-  const hoje = new Date();
-  const dow = hoje.getDay() || 7;
-  const segunda = new Date(hoje);
-  segunda.setDate(hoje.getDate() - (dow - 1));
+/** Segunda a sexta ("YYYY-MM-DD") da semana do dia informado (dia civil de Brasília). */
+function getDiasSemanAtual(hojeStr: string): string[] {
+  const segunda = new Date(`${segundaDaSemana(hojeStr)}T12:00:00Z`);
   const dias: string[] = [];
   for (let i = 0; i < 5; i++) {
     const d = new Date(segunda);
-    d.setDate(segunda.getDate() + i);
+    d.setUTCDate(segunda.getUTCDate() + i);
     dias.push(d.toISOString().slice(0, 10));
   }
   return dias;
@@ -180,8 +182,9 @@ export function useMeuCarometro(): UseMeuCarometroResult {
       const semana = isoWeek(hoje);
       const anoISO = isoWeekYear(hoje);
       setSemanaAtual(semana);
-      const hojeStr = hoje.toISOString().slice(0, 10);
-      const diasSemana = getDiasSemanAtual();
+      // Dia civil de Brasília: depois das 21h o dia em UTC já é o seguinte.
+      const hojeStr = dataBrasilia(hoje);
+      const diasSemana = getDiasSemanAtual(hojeStr);
 
       // ── Resolve identidade efetiva (simulação admin ou usuário real) ───────────
       let effectiveProfileId = user.id;
@@ -221,10 +224,7 @@ export function useMeuCarometro(): UseMeuCarometroResult {
 
       // ── Sirene ────────────────────────────────────────────────────────────────
       // Início da semana (segunda) para filtro de concluídos
-      const dowSirene = hoje.getDay() || 7;
-      const semanaInicio = new Date(hoje);
-      semanaInicio.setDate(hoje.getDate() - (dowSirene - 1));
-      const semanaInicioStr = semanaInicio.toISOString().slice(0, 10);
+      const semanaInicioStr = segundaDaSemana(hojeStr);
 
       const [topicosAbertosRes, topicosConcluidosRes] = await Promise.all([
         supabase
@@ -375,13 +375,9 @@ export function useMeuCarometro(): UseMeuCarometroResult {
       // Chamados concluídos no prazo ou antes = 100%. Em aberto = 0%.
       function calcTierCredit(prazo: string | null, updatedAt: string | null): number {
         if (!prazo || !updatedAt) return 100; // sem prazo ou sem data = crédito cheio
-        const prazoDate    = new Date(prazo    + 'T00:00:00');
-        const conclusaoDate = new Date(updatedAt.slice(0, 10) + 'T00:00:00');
-        const diasAtraso = Math.floor((conclusaoDate.getTime() - prazoDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (diasAtraso <= 0)  return 100; // no prazo
-        if (diasAtraso <= 6)  return 75;  // T1
-        if (diasAtraso <= 14) return 50;  // T2
-        return 20;                        // T3 (15+ dias)
+        // Dia de Brasília da conclusão: concluir depois das 21h não conta como dia seguinte (UTC).
+        // No prazo = 100; 1–6 dias = 75 (T1); 7–14 = 50 (T2); 15+ = 20 (T3).
+        return tierPorDias(diasEntreDatas(dataBrasilia(updatedAt), prazo));
       }
 
       // Contagem por tier para exibição no accordion
@@ -413,10 +409,7 @@ export function useMeuCarometro(): UseMeuCarometroResult {
           const tier = credito === 100 ? 'no_prazo' : credito === 75 ? 'T1' : credito === 50 ? 'T2' : 'T3';
           let da: number | null = null;
           if (prazo && t.updated_at) {
-            da = Math.floor(
-              (new Date(t.updated_at.slice(0, 10) + 'T00:00:00').getTime() -
-               new Date(prazo + 'T00:00:00').getTime()) / 86_400_000
-            );
+            da = diasEntreDatas(dataBrasilia(t.updated_at), prazo);
           }
           return {
             id: t.id as number, chamado_id: t.chamado_id as number | null,

@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { isGestorMetas, regraNovaMetas } from '@/lib/carometro/gestores-metas';
+import { dataBrasilia } from '@/lib/carometro/scoring-utils';
 import { useEffectiveUser } from '@/hooks/useEffectiveUser';
 import {
   useMetasIndicadores,
@@ -833,7 +834,7 @@ function MetaCard({
   useEffect(() => { setCountLocal(meta.comentariosCount); }, [meta.comentariosCount]);
 
   const isRecorrente  = meta.tipo?.toLowerCase() === 'recorrente';
-  const hoje          = new Date().toISOString().slice(0, 10);
+  const hoje          = dataBrasilia();
   const isAtrasada    = !isRecorrente && !!meta.meta_unidade && meta.meta_unidade < hoje && !concluiuMeta;
   const hasChave      = meta.is_chave || indicadores.some(i => i.indicador_chave);
   const precisaJustificar = isAtrasada && countLocal === 0;
@@ -1520,7 +1521,7 @@ export function MetasIndicadoresBloco() {
   }, [supabase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConcluirFilha = useCallback(async (filhaId: string) => {
-    const hoje = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const hoje = dataBrasilia(); // YYYY-MM-DD no dia de Brasília (concluir depois das 21h não vira o dia seguinte)
     const { error: e } = await supabase.from('objetivos').update({ status: 'concluido', concluido_em_data: hoje }).eq('id', filhaId);
     if (e) { console.error('[ConcluirFilha]', e); return; }
     log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: filhaId, operacao: 'UPDATE', descricao: 'Meta filha concluída' });
@@ -1657,7 +1658,7 @@ export function MetasIndicadoresBloco() {
   }, [supabase, carregarSinergia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleConcluirFilhaSinergia = useCallback(async (filhaId: string) => {
-    const hoje = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const hoje = dataBrasilia(); // YYYY-MM-DD no dia de Brasília (concluir depois das 21h não vira o dia seguinte)
     const { error } = await supabase.from('objetivos').update({ status: 'concluido', concluido_em_data: hoje }).eq('id', filhaId);
     if (error) { console.error('[ConcluirFilhaSinergia]', error); return; }
     log({ modulo: 'Planejamento', entidade: 'objetivos', entidade_id: filhaId, operacao: 'UPDATE', descricao: 'Meta filha sinergia concluída' });
