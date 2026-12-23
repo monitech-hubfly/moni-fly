@@ -48,6 +48,7 @@ export const LIMITED_RELEASE_ALLOWED_PATHS: readonly string[] = [
   '/funil-motor01',
   '/funil-showroom',
   '/funil-imob',
+  '/funil-permuteiro',
   '/loteadores',
   '/funil-moni-inc',
   '/painel-contabilidade',
@@ -78,6 +79,7 @@ export const LIMITED_RELEASE_ALLOWED_PATHS: readonly string[] = [
   '/funil-motor01',
   '/funil-showroom',
   '/funil-imob',
+  '/funil-permuteiro',
 ] as const;
 
 /** Mesma regra do middleware: `/` só a home exata; demais por prefixo. */

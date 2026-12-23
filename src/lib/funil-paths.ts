@@ -11,6 +11,7 @@ export const FUNIL_PATH_PREFIXES: readonly string[] = [
   '/funil-motor01',
   '/funil-showroom',
   '/funil-imob',
+  '/funil-permuteiro',
   '/funil-moni-capital',
   '/funil-funding',
   '/funil-credito-obra',

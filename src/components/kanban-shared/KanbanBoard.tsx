@@ -128,7 +128,9 @@ export function KanbanBoard({
   const [scrollHintRight, setScrollHintRight] = useState(false);
 
   const nomeDbParaLazy = String(kanbanNomeDb ?? kanbanNome ?? '').trim();
-  const showPerdaGanhoFiltros = nomeDbParaLazy === 'Funding' || kanbanNome === 'Funding';
+  const isPermuteiro = kanbanId === KANBAN_IDS.PERMUTEIRO;
+  const showPerdaGanhoFiltros =
+    nomeDbParaLazy === 'Funding' || kanbanNome === 'Funding' || isPermuteiro;
   const precisaLazyArquivados = snapshotLean ?? !cards.some(cardEhArquivadoNativo);
   const precisaLazyConcluidos = snapshotLean ?? cardsConcluidos.length === 0;
 
@@ -699,6 +701,7 @@ export function KanbanBoard({
               responsaveisOpcoes={responsaveisOpcoes}
               showFiltroEu={Boolean(currentUserId)}
               showPerdaGanhoFiltros={showPerdaGanhoFiltros}
+              ocultarFiltroGanhos={isPermuteiro}
               corretoresOpcoes={corretoresFiltroOpcoes.corretores}
               imobiliariasOpcoes={corretoresFiltroOpcoes.imobiliarias}
               tipologiasOpcoes={corretoresFiltroOpcoes.tipologias}

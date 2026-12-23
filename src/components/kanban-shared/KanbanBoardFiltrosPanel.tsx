@@ -156,8 +156,10 @@ type Props = {
   fases: KanbanFase[];
   responsaveisOpcoes: { id: string; nome: string }[];
   showFiltroEu: boolean;
-  /** Exibe opções Perdas/Ganhos no filtro STATUS (Kanban Funding). */
+  /** Exibe opções Perdas/Ganhos no filtro STATUS (Kanban Funding e Permuteiro). */
   showPerdaGanhoFiltros?: boolean;
+  /** Funil em que o ganho fica na própria coluna (não arquiva): mostra só "Perdas". */
+  ocultarFiltroGanhos?: boolean;
   /** Funil Corretores — opções derivadas dos cards. */
   corretoresOpcoes?: string[];
   imobiliariasOpcoes?: string[];
@@ -173,6 +175,7 @@ export function KanbanBoardFiltrosPanel({
   responsaveisOpcoes,
   showFiltroEu,
   showPerdaGanhoFiltros = false,
+  ocultarFiltroGanhos = false,
   corretoresOpcoes = [],
   imobiliariasOpcoes = [],
   tipologiasOpcoes = [],
@@ -325,7 +328,7 @@ export function KanbanBoardFiltrosPanel({
                 ...(showPerdaGanhoFiltros
                   ? ([
                       ['perdas', 'Perdas'],
-                      ['ganhos', 'Ganhos'],
+                      ...(ocultarFiltroGanhos ? [] : ([['ganhos', 'Ganhos']] as const)),
                     ] as const)
                   : []),
                 ['concluidos', 'Concluídos'],

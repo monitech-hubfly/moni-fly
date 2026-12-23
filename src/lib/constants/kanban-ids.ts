@@ -40,6 +40,8 @@ export const KANBAN_IDS = {
   SHOWROOM:              'e7b1c4d2-8a30-4f91-9c62-5d3a8e1b4f06',
   /** Funil IMOB (migration 671). */
   IMOB:                  'f3a8c1d4-6b20-4e91-8d47-2c5e9a1b7f03',
+  /** Funil Permuteiro – Terrenos — IMOB (migration 705). */
+  PERMUTEIRO:            'd2f6a9c4-3e17-4b85-9a60-7c1e5f8b2d43',
 } as const
 
 /** Nome canônico em `kanbans.nome` — Funil Crédito Obra. */
@@ -83,6 +85,7 @@ export const KANBAN_ID_BY_NOME: Record<string, string> = {
   'Venda Casas Loteadores - Showroom':           KANBAN_IDS.VCL_SHOWROOM,
   'Funil Showroom':                              KANBAN_IDS.SHOWROOM,
   'Funil IMOB':                                  KANBAN_IDS.IMOB,
+  'Funil Permuteiro – Terrenos':                 KANBAN_IDS.PERMUTEIRO,
 };
 
 export function isKanbanVclId(id: string | null | undefined): boolean {
@@ -235,6 +238,18 @@ export const FASE_SLUGS = {
   IMOB_TREINAMENTO_CORRETORES: 'imob_treinamento_corretores',
   IMOB_ATIVACAO_BASE: 'imob_ativacao_base',
   IMOB_OPERACAO: 'imob_operacao',
+  // Funil Permuteiro – Terrenos (KANBAN_IDS.PERMUTEIRO) — fluxo ordem 1–10 (migration 705)
+  PMT_NOVAS_INDICACOES: 'pmt_novas_indicacoes',
+  PMT_FALTA_INFORMACAO: 'pmt_falta_informacao',
+  PMT_TRIAGEM: 'pmt_triagem',
+  PMT_PRIMEIRO_CONTATO: 'pmt_primeiro_contato',
+  PMT_PROPOSTA_ENVIADA: 'pmt_proposta_enviada',
+  PMT_NEGOCIACAO: 'pmt_negociacao',
+  PMT_ACEITE_PROPOSTA: 'pmt_aceite_proposta',
+  PMT_CHECKPOINT_FRANQUEADO: 'pmt_checkpoint_franqueado',
+  PMT_OPCAO_COMPRA_VENDA: 'pmt_opcao_compra_venda',
+  /** Fase de ganho (kanban_fases.is_ganho). */
+  PMT_OPCAO_ASSINADA: 'pmt_opcao_assinada',
   PORTFOLIO_REVISOES_COMITE: 'revisoes_comite',
   /** Demais Comitês — slug legado segundo_comite. */
   PORTFOLIO_SEGUNDO_COMITE: 'segundo_comite',
@@ -662,7 +677,7 @@ export const KANBANS_INTERNOS = [] as const;
 export const KANBANS_INTERNOS_NOMES = [] as const;
 
 /** Funis do Hub ocultos para frank/franqueado (mesmo com card no Hub para staff). */
-export const KANBANS_OCULTOS_FRANK = [KANBAN_IDS.JURIDICO] as const;
+export const KANBANS_OCULTOS_FRANK = [KANBAN_IDS.JURIDICO, KANBAN_IDS.PERMUTEIRO] as const;
 
 export const MSG_CHAMADO_JURIDICO_JA_EXISTE =
   'Já existe um chamado jurídico aberto para este card';

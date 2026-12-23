@@ -4275,9 +4275,39 @@ export async function registrarConfirmacaoFaseLoteadores(input: {
   return { ok: true };
 }
 
-/** Retorna os motivos de perda cadastrados. */
-export async function buscarMotivosPerda(): Promise<{ id: string; descricao: string }[]> {
+/**
+ * Retorna os motivos de perda do funil.
+ * Funil com motivos próprios (`kanban_motivos_perda.kanban_id`) mostra só os dele, na ordem cadastrada.
+ * Os demais continuam como sempre: motivos globais (`kanban_id` nulo), em ordem alfabética.
+ */
+export async function buscarMotivosPerda(
+  kanbanId?: string | null,
+): Promise<{ id: string; descricao: string }[]> {
   const supabase = await createClient();
+  const kid = String(kanbanId ?? '').trim();
+
+  if (kid) {
+    const { data: proprios, error: errProprios } = await supabase
+      .from('kanban_motivos_perda')
+      .select('id, descricao')
+      .eq('ativo', true)
+      .eq('kanban_id', kid)
+      .order('ordem')
+      .order('descricao');
+    if (!errProprios && (proprios ?? []).length > 0) {
+      return proprios as { id: string; descricao: string }[];
+    }
+  }
+
+  const { data: globais, error: errGlobais } = await supabase
+    .from('kanban_motivos_perda')
+    .select('id, descricao')
+    .eq('ativo', true)
+    .is('kanban_id', null)
+    .order('descricao');
+  if (!errGlobais) return (globais ?? []) as { id: string; descricao: string }[];
+
+  // Banco ainda sem a coluna `kanban_id` (migration 704 não aplicada): lista como antes.
   const { data } = await supabase
     .from('kanban_motivos_perda')
     .select('id, descricao')
@@ -4302,6 +4332,13 @@ export async function registrarPerda(input: {
 
   const cardId = String(input.cardId ?? '').trim();
   if (!cardId) return { ok: false, error: 'Card inválido.' };
+
+  // Funil Permuteiro: motivo e descrição da perda são obrigatórios.
+  // Data, autor e fase da perda são gravados pelo banco (migration 704).
+  if (input.kanbanNome === 'Funil Permuteiro – Terrenos') {
+    if (!String(input.motivoId ?? '').trim()) return { ok: false, error: 'Selecione o motivo da perda.' };
+    if (!String(input.justificativa ?? '').trim()) return { ok: false, error: 'Descreva a perda.' };
+  }
 
   const { error } = await supabase
     .from('kanban_cards')

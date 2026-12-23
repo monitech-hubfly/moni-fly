@@ -44,6 +44,8 @@ export function rotaCardOrigem(kanbanNome: string, cardId: string | null | undef
       return `/funil-showroom?card=${q}`;
     case 'Funil IMOB':
       return `/funil-imob?card=${q}`;
+    case 'Funil Permuteiro – Terrenos':
+      return `/funil-permuteiro?card=${q}`;
     case 'Funil Projetos Legais':
       return `/projetos-legais?card=${q}`;
     case 'Funil Pré Obra e Obra':

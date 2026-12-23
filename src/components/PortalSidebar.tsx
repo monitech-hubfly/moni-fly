@@ -105,6 +105,7 @@ function isHubFunisActive(pathname: string) {
     pathname.startsWith('/funil-motor01') ||
     pathname.startsWith('/funil-showroom') ||
     pathname.startsWith('/funil-imob') ||
+    pathname.startsWith('/funil-permuteiro') ||
     pathname.startsWith('/loteadores') ||
     pathname.startsWith('/funil-moni-inc') ||
     pathname.startsWith('/funil-moni-capital') ||

@@ -23,6 +23,7 @@ export type KanbanNomeDisplay =
   | 'Funil Motor 01'
   | 'Funil Showroom'
   | 'Funil IMOB'
+  | 'Funil Permuteiro – Terrenos'
   | 'Funil Gravação de Vídeos Externos'
   | 'Funil Programação de Conteúdo Semanal'
   | 'Funil Série Inc. to Fly'
