@@ -93,6 +93,7 @@ export const EMAIL_RESPONSAVEL_PADRAO_POR_KANBAN: Partial<Record<string, string>
   [KANBAN_IDS.JURIDICO]: 'isabela.correa@moni.casa',
   [KANBAN_IDS.LOTEADORES]: 'helenna.luz@moni.casa',
   [KANBAN_IDS.IMOB]: 'vinicius.melo@moni.casa',
+  [KANBAN_IDS.PERMUTEIRO]: 'vinicius.melo@moni.casa',
   [KANBAN_IDS.CONTRATACOES]: 'renata.silva@moni.casa',
   [KANBAN_IDS.HDM_PRODUTO]: 'elisabete.nucci@moni.casa',
   [KANBAN_IDS.HDM_HOMOLOGACOES]: 'karoline.galdino@moni.casa',

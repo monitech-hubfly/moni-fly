@@ -9,6 +9,7 @@ import { NovoCardMarketingModal } from '@/app/marketing/NovoCardMarketingModal';
 import { NovoCardMoniCareModal } from '@/app/manutencoes/NovoCardMoniCareModal';
 import { NovoCardVCLModal } from '@/components/venda-casas-loteadores/NovoCardVCLModal';
 import { NovoCardModeloVirtualModal } from '@/app/funil-modelo-virtual/NovoCardModeloVirtualModal';
+import { NovoCardPermuteiroModal } from '@/app/funil-permuteiro/NovoCardPermuteiroModal';
 import { KANBAN_IDS } from '@/lib/constants/kanban-ids';
 import { hrefAbrirCardNaRota } from '@/lib/kanban/kanban-card-href';
 import { isMarketingKanbanId } from '@/lib/kanban/funis-marketing';
@@ -175,6 +176,8 @@ function KanbanModals({
           />
         ) : kanbanId === KANBAN_IDS.HDM_MODELO_VIRTUAL ? (
           <NovoCardModeloVirtualModal basePath={basePath} onClose={onCloseModals} />
+        ) : kanbanId === KANBAN_IDS.PERMUTEIRO ? (
+          <NovoCardPermuteiroModal basePath={basePath} onClose={onCloseModals} />
         ) : (
           <NovoCardModal
             kanbanId={kanbanId}

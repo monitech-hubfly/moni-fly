@@ -3,7 +3,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowLeft, ArrowRight, MoreHorizontal, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, Copy, MoreHorizontal, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   arquivarCard,
   desarquivarCard,
@@ -13,6 +13,8 @@ import {
   registrarGanho,
   buscarMotivosPerda,
 } from '@/lib/actions/card-actions';
+import { marcarDuplicadoPermuteiro, reativarCardPermuteiro } from '@/lib/actions/permuteiro-actions';
+import { KANBAN_IDS } from '@/lib/constants/kanban-ids';
 import {
   MOTIVOS_ARQUIVAMENTO_CATEGORIAS,
   MOTIVO_ARQUIVAMENTO_OBS_MAX,
@@ -64,7 +66,7 @@ type Props = {
   cardResultado?: 'perda' | 'ganho' | null;
 };
 
-type Vista = 'menu' | 'arquivar' | 'perda' | 'ganho' | 'avancar' | 'voltar';
+type Vista = 'menu' | 'arquivar' | 'perda' | 'ganho' | 'avancar' | 'voltar' | 'duplicado';
 
 const LARGURA_MENU = 220;
 
@@ -92,6 +94,9 @@ export function KanbanCardMenu({
   const [motivoSelecionado, setMotivoSelecionado] = useState('');
   const [justificativaPerda, setJustificativaPerda] = useState('');
   const [justificativaGanho, setJustificativaGanho] = useState('');
+  const [idTerrenoOriginal, setIdTerrenoOriginal] = useState('');
+  /** Funil Permuteiro – Terrenos: motivos próprios, descrição obrigatória, ganho pela fase, duplicados. */
+  const isPermuteiro = kanbanId === KANBAN_IDS.PERMUTEIRO;
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -179,6 +184,7 @@ export function KanbanCardMenu({
     setMotivoSelecionado('');
     setJustificativaPerda('');
     setJustificativaGanho('');
+    setIdTerrenoOriginal('');
     setErro(null);
     setAssinouPendente(null);
     reposicionar();
@@ -383,7 +389,7 @@ export function KanbanCardMenu({
     setErro(null);
     setVista('perda');
     if (motivosPerda.length === 0) {
-      const m = await buscarMotivosPerda();
+      const m = await buscarMotivosPerda(kanbanId);
       setMotivosPerda(m);
     }
   }
@@ -391,6 +397,7 @@ export function KanbanCardMenu({
   function handlePerda() {
     setErro(null);
     if (!motivoSelecionado) { setErro('Selecione o motivo da perda.'); return; }
+    if (isPermuteiro && !justificativaPerda.trim()) { setErro('Descreva a perda.'); return; }
     startTransition(async () => {
       const res = await registrarPerda({
         cardId,
@@ -422,10 +429,36 @@ export function KanbanCardMenu({
 
   function handleDesarquivar() {
     setErro(null);
+    // Permuteiro: reativar devolve o card à etapa em que estava e registra quem reativou.
+    if (isPermuteiro) {
+      if (!window.confirm('Reativar este terreno? Ele volta para a etapa em que estava.')) return;
+      startTransition(async () => {
+        const res = await reativarCardPermuteiro(cardId);
+        if (!res.ok) { window.alert(res.error); return; }
+        setAberto(false);
+        router.refresh();
+      });
+      return;
+    }
     if (!window.confirm('Desarquivar este card? Ele voltará a aparecer no kanban.')) return;
     startTransition(async () => {
       const res = await desarquivarCard({ cardId, basePath, origem });
       if (!res.ok) { setErro(res.error ?? 'Não foi possível desarquivar o card.'); return; }
+      setAberto(false);
+      router.refresh();
+    });
+  }
+
+  function handleDuplicado() {
+    setErro(null);
+    const original = Number(idTerrenoOriginal.replace(/\D/g, ''));
+    if (!Number.isInteger(original) || original <= 0) {
+      setErro('Informe o ID do terreno original.');
+      return;
+    }
+    startTransition(async () => {
+      const res = await marcarDuplicadoPermuteiro({ cardId, idTerrenoOriginal: original });
+      if (!res.ok) { setErro(res.error); return; }
       setAberto(false);
       router.refresh();
     });
@@ -516,17 +549,32 @@ export function KanbanCardMenu({
                     <TrendingDown className="h-4 w-4 shrink-0" aria-hidden />
                     <span>Perda</span>
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="moni-kanban-card-menu-item"
-                    style={{ color: 'var(--moni-status-ok-text)' }}
-                    disabled={pending}
-                    onClick={() => { setErro(null); setVista('ganho'); }}
-                  >
-                    <TrendingUp className="h-4 w-4 shrink-0" aria-hidden />
-                    <span>Ganho</span>
-                  </button>
+                  {isPermuteiro ? (
+                    /* Permuteiro: o ganho é a chegada em "Opção assinada"; aqui entra o duplicado. */
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="moni-kanban-card-menu-item"
+                      disabled={pending || cardResultado === 'ganho'}
+                      title={cardResultado === 'ganho' ? 'Terreno com opção assinada' : undefined}
+                      onClick={() => { setErro(null); setVista('duplicado'); }}
+                    >
+                      <Copy className="h-4 w-4 shrink-0" aria-hidden />
+                      <span>Marcar como duplicado</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="moni-kanban-card-menu-item"
+                      style={{ color: 'var(--moni-status-ok-text)' }}
+                      disabled={pending}
+                      onClick={() => { setErro(null); setVista('ganho'); }}
+                    >
+                      <TrendingUp className="h-4 w-4 shrink-0" aria-hidden />
+                      <span>Ganho</span>
+                    </button>
+                  )}
                 </>
               )}
             </>
@@ -634,7 +682,7 @@ export function KanbanCardMenu({
             className="moni-kanban-card-menu-textarea"
             value={justificativaPerda}
             onChange={(e) => setJustificativaPerda(e.target.value)}
-            placeholder="Justificativa adicional (opcional)…"
+            placeholder={isPermuteiro ? 'Descreva a perda (obrigatório)…' : 'Justificativa adicional (opcional)…'}
             rows={2}
           />
           {erro && <p className="moni-kanban-card-menu-erro">{erro}</p>}
@@ -654,6 +702,44 @@ export function KanbanCardMenu({
               onClick={handlePerda}
             >
               {pending ? 'Registrando…' : 'Confirmar perda'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {vista === 'duplicado' && (
+        <div className="moni-kanban-card-menu-arquivar">
+          <p className="moni-kanban-card-menu-label">Duplicado de qual terreno?</p>
+          <input
+            type="text"
+            inputMode="numeric"
+            className="moni-kanban-card-menu-select"
+            value={idTerrenoOriginal}
+            onChange={(e) => { setIdTerrenoOriginal(e.target.value.replace(/\D/g, '')); setErro(null); }}
+            placeholder="ID do terreno original (ex.: 42)"
+            aria-label="ID do terreno original"
+            autoFocus
+          />
+          <p className="text-xs" style={{ color: 'var(--moni-text-tertiary)' }}>
+            Este card vai para perda como duplicado e passa a apontar para o original.
+          </p>
+          {erro && <p className="moni-kanban-card-menu-erro">{erro}</p>}
+          <div className="moni-kanban-card-menu-actions">
+            <button
+              type="button"
+              className="moni-kanban-card-menu-btn moni-kanban-card-menu-btn--ghost"
+              disabled={pending}
+              onClick={() => { setVista('menu'); setErro(null); }}
+            >
+              Voltar
+            </button>
+            <button
+              type="button"
+              className="moni-kanban-card-menu-btn moni-kanban-card-menu-btn--danger"
+              disabled={pending}
+              onClick={handleDuplicado}
+            >
+              {pending ? 'Marcando…' : 'Marcar duplicado'}
             </button>
           </div>
         </div>

@@ -445,6 +445,7 @@ export type SecaoEsquerdaId =
   | 'dadosEmpresas'
   | 'dadosFunding'
   | 'dadosCandidato'
+  | 'dadosTerreno'
   | 'dadosMaterial'
   | 'preObra'
   | 'credito'

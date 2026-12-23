@@ -49,6 +49,7 @@ export const TEAM_ALLOWED_PATH_PREFIXES: readonly string[] = [
   '/funil-motor01',
   '/funil-showroom',
   '/funil-imob',
+  '/funil-permuteiro',
 ] as const;
 
 export function isTeamAllowedPath(pathname: string): boolean {

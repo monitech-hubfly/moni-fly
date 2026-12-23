@@ -390,6 +390,8 @@ import {
 } from '@/lib/kanban/responsavel-fase-checklist';
 import { DadosLoteadorPersistentPanel } from './DadosLoteadorPersistentPanel';
 import { DadosMoniCapitalPersistentPanel } from './DadosMoniCapitalPersistentPanel';
+import { DadosTerrenoPermuteiroPanel } from '@/components/permuteiro/DadosTerrenoPermuteiroPanel';
+import { reativarCardPermuteiro } from '@/lib/actions/permuteiro-actions';
 import { deveExibirChecklistCreditoNaFase, deveExibirChecklistLegalNaFase } from '@/lib/checklist-legal/display';
 import { calcularLinhasCalculadoraFases, calculadoraAncoraFromProcesso, aplicarEncadeamentoMarcoContratoNasLinhas, aplicarDatasManuaisCalculadoraLinhas, sincronizarEstimativasFuturasAPartirFaseAtual, enriquecerLinhasCalculadoraComCusto, enriquecerLinhasCalculadoraComResponsavelDaFase, normalizarIntervaloDatasCalculadoraLinhas } from '@/lib/kanban/calculadora-fases';
 import {
@@ -698,6 +700,7 @@ export function KanbanCardModal({
     dadosEmpresas: false,
     dadosFunding: false,
     dadosCandidato: true,
+    dadosTerreno: true,
     dadosMaterial: false,
     preObra: false,
     credito: false,
@@ -3520,11 +3523,15 @@ export function KanbanCardModal({
     if (!confirm('Desarquivar este card? Ele voltará a aparecer no kanban.')) return;
     setLoading(true);
     try {
-      const r = await desarquivarCard({
-        cardId: card.id,
-        basePath,
-        origem: origem === 'legado' ? 'legado' : 'nativo',
-      });
+      // Permuteiro: reativa com a sessão do usuário, para o histórico registrar quem reativou.
+      const r =
+        card.kanban_id === KANBAN_IDS.PERMUTEIRO
+          ? await reativarCardPermuteiro(card.id)
+          : await desarquivarCard({
+              cardId: card.id,
+              basePath,
+              origem: origem === 'legado' ? 'legado' : 'nativo',
+            });
       if (!r.ok) {
         alert(r.error ?? 'Não foi possível desarquivar o card.');
         return;
@@ -8096,6 +8103,21 @@ export function KanbanCardModal({
                 {totalCardsSyncGrupo === 1 ? '' : 's'}. Alterações neste painel refletem em todos.
               </p>
             ) : null}
+            {card.kanban_id === KANBAN_IDS.PERMUTEIRO && !isLegado
+              ? secaoHead(
+                  'dadosTerreno',
+                  'Dados do terreno',
+                  <DadosTerrenoPermuteiroPanel
+                    cardId={card.id}
+                    basePath={basePath}
+                    podeEditar={!ocultarGestaoCard && modalSessao.ehAdminOuTeam}
+                    onSalvo={() => {
+                      void loadCard({ silencioso: true });
+                      router.refresh();
+                    }}
+                  />,
+                )
+              : null}
             {!secaoModalOculta('cronologia') ? secaoHead(
               'cronologia',
               'ID e datas do funil',

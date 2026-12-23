@@ -122,6 +122,7 @@ export async function updateSession(request: NextRequest) {
     '/funil-motor01',
     '/funil-showroom',
     '/funil-imob',
+    '/funil-permuteiro',
     '/loteadores',
     '/funil-moni-inc',
     '/marketing',
